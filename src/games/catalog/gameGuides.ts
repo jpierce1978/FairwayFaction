@@ -161,7 +161,10 @@ export function findGameGuide(id: string): GameGuide | undefined {
   return GAME_GUIDES.find((game) => game.id === id);
 }
 
-export function findCompatibleGameGuides(playerCount: number, requiredInput: RequiredInput = "hole-strokes"): readonly GameGuide[] {
-  if (playerCount < 1) return [];
-  return GAME_GUIDES.filter((game) => game.requiredInputs.includes(requiredInput));
+export function searchGameGuides(query: string, category?: GameCategory): readonly GameGuide[] {
+  const needle = query.trim().toLocaleLowerCase();
+  return GAME_GUIDES.filter((game) =>
+    (!category || game.category === category) &&
+    (!needle || [game.title, game.shortDescription, game.summary].some((text) => text.toLocaleLowerCase().includes(needle)))
+  );
 }
