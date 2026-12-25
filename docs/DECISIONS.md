@@ -98,9 +98,25 @@ CSS variables (`global.css`, light/dark via `prefers-color-scheme`), TS tokens (
 **D-21 · No git repository was initialized.**
 The workspace was not a repo and Milestone 1 did not request one. `.gitignore` is in place; run `git init` when ready.
 
-## Live Score
+## Milestone 2B
 
-D-22 to D-24 are used by the Games Library and scoring engine branches.
+D-22 is used by the Games Library branch.
+
+**D-23 · Totals games name a winner only when everyone has finished; missing scores are never zero.**
+Applies to `stroke-play`, `modified-stableford` and `best-ball`. Before that, standings and the summary show who leads, ranked by
+score to par (or points) over the holes each entrant has finished. A team hole is finished when every active member has a score,
+because a missing score could still be one of the lowest. A lone player or team gets a scorecard but no win. Withdrawn individuals are
+not ranked; a withdrawn team member's entered scores still count on the holes they finished, and the team stops waiting for them.
+
+**D-24 · Settings are explicit, gross only, and unknown settings are rejected.**
+Every setting is stored on the game instance, so a saved round keeps its own rules. Asking for net makes the game `INVALID` instead of
+quietly scoring gross. Front, back and overall are separate wins. The optional tiebreak is last 6, then 3, then 1 holes of the
+segment by hole number, dropping beaten entrants at each step; if still level, the tie is reported (D-10).
+Best Ball can add its counted balls (`COMBINED`) or play each ball as its own competition (`SEPARATE`). `SEPARATE` is the
+Saturday format: Front #1 is each team's lowest ball on every hole and Front #2 its second lowest, won independently, and the same on
+the back (confirmed in Bogey's comment on PR #6). It works by position, so teams of 3, 4 and 5 can play each other.
+
+## Live Score
 
 **D-25 · A score is shown as entered only after SQLite commits it, and changes save strictly in tap order.**
 No optimistic UI: the local write is fast, and a golfer must never see a score that was not saved. A failed save says which score,
