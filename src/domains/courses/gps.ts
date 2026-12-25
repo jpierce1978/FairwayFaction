@@ -63,9 +63,7 @@ export function distanceMeters(from: GpsPoint, to: GpsPoint): number {
   const lat2 = toRadians(to.latitude);
   const dLat = lat2 - lat1;
   const dLon = toRadians(to.longitude - from.longitude);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
@@ -98,9 +96,15 @@ export function classifyLocationFix(
   maxAgeMs = 15_000,
   maxAccuracyMeters = 25,
 ): FixQuality {
-  if (!validGpsPoint(fix.point) || !Number.isFinite(nowMs) ||
-      !Number.isFinite(fix.measuredAtMs) || !Number.isFinite(maxAgeMs) ||
-      !Number.isFinite(maxAccuracyMeters) || maxAgeMs < 0 || maxAccuracyMeters < 0) {
+  if (
+    !validGpsPoint(fix.point) ||
+    !Number.isFinite(nowMs) ||
+    !Number.isFinite(fix.measuredAtMs) ||
+    !Number.isFinite(maxAgeMs) ||
+    !Number.isFinite(maxAccuracyMeters) ||
+    maxAgeMs < 0 ||
+    maxAccuracyMeters < 0
+  ) {
     throw new RangeError('Invalid location fix');
   }
   // Future timestamps are suspect; do not treat them as fresh.

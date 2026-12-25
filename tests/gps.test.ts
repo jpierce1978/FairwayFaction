@@ -35,14 +35,16 @@ describe('golf GPS pure offline calculations', () => {
     const base = { point: equator, measuredAtMs: 10_000 };
     expect(classifyLocationFix({ ...base, horizontalAccuracyMeters: 5 }, 10_500)).toBe('good');
     expect(classifyLocationFix({ ...base, horizontalAccuracyMeters: 5 }, 30_000)).toBe('stale');
-    expect(classifyLocationFix({ ...base, horizontalAccuracyMeters: 50 }, 10_500)).toBe('imprecise');
+    expect(classifyLocationFix({ ...base, horizontalAccuracyMeters: 50 }, 10_500)).toBe(
+      'imprecise',
+    );
     expect(classifyLocationFix({ ...base, horizontalAccuracyMeters: null }, 10_500)).toBe(
       'unknown-accuracy',
     );
     expect(classifyLocationFix({ ...base, horizontalAccuracyMeters: 5 }, 9_000)).toBe('stale');
-    expect(() =>
-      classifyLocationFix({ ...base, horizontalAccuracyMeters: -1 }, 10_500),
-    ).toThrow('Invalid GPS accuracy');
+    expect(() => classifyLocationFix({ ...base, horizontalAccuracyMeters: -1 }, 10_500)).toThrow(
+      'Invalid GPS accuracy',
+    );
   });
 
   it('never invents front/back distances from a center-only target', () => {
@@ -72,8 +74,8 @@ describe('golf GPS pure offline calculations', () => {
     );
     expect(result.front).toBeLessThan(result.center);
     expect(result.back).toBeGreaterThan(result.center);
-    expect(() =>
-      distancesToGreen(fix, { center: oneDegreeEast, provenance: '' }, 1500),
-    ).toThrow('requires source attribution');
+    expect(() => distancesToGreen(fix, { center: oneDegreeEast, provenance: '' }, 1500)).toThrow(
+      'requires source attribution',
+    );
   });
 });
