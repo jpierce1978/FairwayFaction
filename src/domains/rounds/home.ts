@@ -4,7 +4,12 @@ import type { IsoTimestamp } from '@/types/common';
 /** SCREEN_CONTRACTS §1 "Required Data" for Home. */
 export interface HomeData {
   currentUser: { displayName: string };
-  activeRound: { roundId: RoundId; factionName: string | null; currentHole: number } | null;
+  activeRound: {
+    roundId: RoundId;
+    factionName: string | null;
+    courseName: string;
+    currentHole: number;
+  } | null;
   nextRound: {
     scheduledRoundId: ScheduledRoundId;
     factionName: string;
@@ -73,7 +78,7 @@ export function buildHomeViewModel(data: HomeData, now: Date = new Date()): Home
     hero = {
       kind: 'ACTIVE_ROUND',
       roundId: data.activeRound.roundId,
-      title: data.activeRound.factionName ?? 'Your round',
+      title: data.activeRound.factionName ?? data.activeRound.courseName,
       subtitle: `Hole ${data.activeRound.currentHole}`,
     };
   } else if (data.nextRound) {

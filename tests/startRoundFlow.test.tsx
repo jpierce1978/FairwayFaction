@@ -1,0 +1,248 @@
+import { fireEvent, renderRouter, waitFor } from 'expo-router/testing-library';
+import { View } from 'react-native';
+import TabsLayout from '@/app/(tabs)/_layout';
+import HomeRoute from '@/app/(tabs)/index';
+import PlayRoute from '@/app/(tabs)/play';
+import RoundLayout from '@/app/round/[roundId]/_layout';
+import ScoreRoute from '@/app/round/[roundId]/score';
+import StartRoundLayout from '@/app/start-round/_layout';
+import CourseRoute from '@/app/start-round/course';
+import GamesRoute from '@/app/start-round/games';
+import GroupsRoute from '@/app/start-round/groups';
+import StartRoundRoute from '@/app/start-round/index';
+import NewCourseRoute from '@/app/start-round/new-course';
+import PlayersRoute from '@/app/start-round/players';
+import TeamsRoute from '@/app/start-round/teams';
+import { ensurePracticeRound } from '@/dev/practiceRound';
+import { createDevelopmentRegistry } from '@/games';
+import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
+import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
+import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
+import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
+import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
+import { DEVICE, USER, migratedDb, sequentialIds } from './helpers/fixtures';
+
+let mockServices: { rounds: RoundRepository };
+const mockAuth = {
+  session: { user: { id: '00000000-0000-4000-8000-000000000001' } },
+  profile: { displayName: 'JP', handicapIndex: 8.4 },
+};
+let mockNextId = 0;
+jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
+jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
+jest.mock('@/utils/ids', () => ({ generateId: () => `new-${++mockNextId}` }));
+jest.mock('expo-network', () => ({
+  useNetworkState: () => ({ isConnected: false, isInternetReachable: false }),
+}));
+jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(async () => undefined) }));
+
+const Stub = () => <View />;
+const routes = {
+  '(tabs)/_layout': TabsLayout,
+  '(tabs)/index': HomeRoute,
+  '(tabs)/play': PlayRoute,
+  '(tabs)/groups': Stub,
+  '(tabs)/me': Stub,
+  'round/[roundId]/_layout': RoundLayout,
+  'round/[roundId]/score': ScoreRoute,
+  'round/[roundId]/games': Stub,
+  'round/[roundId]/gps': Stub,
+  'round/[roundId]/round': Stub,
+  'start-round/_layout': StartRoundLayout,
+  'start-round/index': StartRoundRoute,
+  'start-round/course': CourseRoute,
+  'start-round/new-course': NewCourseRoute,
+  'start-round/players': PlayersRoute,
+  'start-round/groups': GroupsRoute,
+  'start-round/games': GamesRoute,
+  'start-round/teams': TeamsRoute,
+};
+
+async function open(initialUrl: string) {
+  const nav = renderRouter(routes, { initialUrl });
+  return { nav, view: await nav };
+}
+type View_ = Awaited<ReturnType<typeof open>>['view'];
+const press = async (view: View_, role: 'button' | 'checkbox' | 'radio', name: string | RegExp) =>
+  fireEvent.press(await view.findByRole(role, { name }));
+
+describe('Start Round', () => {
+  let db: SqlDatabase;
+  let courses: CourseRepository;
+  beforeEach(async () => {
+    db = await migratedDb();
+    const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
+    const registry = createDevelopmentRegistry();
+    courses = new CourseRepository(db, queue, sequentialIds('c'));
+    const services = {
+      db,
+      registry,
+      courses,
+      rounds: new RoundRepository(db, queue, registry),
+      scores: new ScoreRepository(db, queue, DEVICE, sequentialIds('s')),
+    };
+    mockServices = services;
+  });
+  const addCourse = () =>
+    courses.create({
+      name: 'Surrey Hills',
+      numberOfHoles: 9,
+      pars: Array<number>(9).fill(4),
+      timezone: 'UTC',
+      createdBy: USER,
+    });
+  const roundCount = async () => (await db.all('SELECT id FROM rounds')).length;
+
+  it('takes a first-time golfer, offline, from Play to scoring a real round', async () => {
+    const { view, nav } = await open('/play');
+    await press(view, 'button', 'Start Round');
+    expect(await view.findByText('• Choose a course.')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Start Round' })).toBeDisabled();
+
+    await press(view, 'button', /^Course: Choose a course/);
+    await press(view, 'button', 'Add a Course');
+    await press(view, 'button', 'Save Course');
+    expect(view.getAllByText('Enter the course name.')).not.toHaveLength(0);
+    await fireEvent.changeText(view.getByLabelText('Course name'), 'Surrey Hills');
+    await press(view, 'button', '9 holes');
+    await press(view, 'button', 'Hole 1, par 5');
+    expect(view.getByText('Total par 37')).toBeTruthy();
+    await press(view, 'button', 'Save Course');
+    await waitFor(() => expect(nav).toHavePathname('/start-round'));
+    expect(view.getByText('9 holes • Par 37')).toBeTruthy();
+
+    await press(view, 'button', /^Players: 1 player/);
+    for (const name of ['Paul', 'Leah', 'Enrique']) {
+      await fireEvent.changeText(view.getByLabelText('Add a guest'), name);
+      await press(view, 'button', 'Add Guest');
+    }
+    expect(view.getByText('4 players selected')).toBeTruthy();
+    await press(view, 'button', 'Done');
+
+    await press(view, 'button', /^Games: No game/);
+    await press(view, 'checkbox', /^Stroke Play/);
+    await press(view, 'checkbox', /^Team Best Ball/);
+    await press(view, 'button', 'Done');
+
+    await press(view, 'button', /^Teams: 2 teams/);
+    await press(view, 'button', 'Paul, Team 1. Move');
+    await press(view, 'button', 'Move Paul to Team 2');
+    await press(view, 'button', 'Leah, Team 2. Move');
+    await press(view, 'button', 'Move Leah to Team 1');
+    await press(view, 'button', 'Done');
+    expect(await view.findByText('Team 1: JP, Leah\nTeam 2: Enrique, Paul')).toBeTruthy();
+
+    await press(view, 'button', 'Start Round');
+    expect(await view.findByText('Hole 1')).toBeTruthy();
+    expect(view.getByText('Par 5')).toBeTruthy();
+    await press(view, 'button', 'JP, 4, Birdie');
+    expect(await view.findByText('JP: 4 on hole 1')).toBeTruthy();
+    for (const name of ['Paul', 'Leah', 'Enrique']) await press(view, 'button', `${name}, 5, Par`);
+    await view.findByText('Hole complete');
+    expect(view.getByText('Team Best Ball')).toBeTruthy();
+    expect(view.getByText(/Team 1/)).toBeTruthy();
+    expect(await db.all('SELECT status FROM rounds')).toEqual([{ status: 'ACTIVE' }]);
+    expect(await db.all('SELECT id FROM score_events')).toHaveLength(4);
+  });
+
+  it('repeats the last round in one tap, and returns to the newest one from Home', async () => {
+    await addCourse();
+    const first = await open('/start-round');
+    await press(first.view, 'button', /^Course/);
+    await press(first.view, 'radio', /^Surrey Hills/);
+    await press(first.view, 'button', 'Start Round');
+    await first.view.findByText('Hole 1');
+    await first.view.unmount();
+
+    const again = await open('/start-round');
+    expect(await again.view.findByText(/Anything different today/)).toBeTruthy();
+    await press(again.view, 'button', 'Start Round');
+    await press(again.view, 'button', 'JP, 4, Par');
+    await again.view.findByText('JP: 4 on hole 1');
+    await again.view.unmount();
+    expect(await roundCount()).toBe(2);
+
+    const home = await open('/');
+    expect(await home.view.findByText('ROUND IN PROGRESS')).toBeTruthy();
+    expect(home.view.getAllByText('Surrey Hills')).not.toHaveLength(0);
+    expect(home.view.getByText('Hole 2')).toBeTruthy();
+    await press(home.view, 'button', 'Return to Round');
+    expect(await home.view.findByText('E thru 1')).toBeTruthy();
+    await home.view.unmount();
+
+    const play = await open('/play');
+    await waitFor(() => expect(play.view.getAllByText('ROUND IN PROGRESS')).toHaveLength(2));
+  });
+
+  it('starts one round however many times Start is tapped, and keeps the setup if saving fails', async () => {
+    await addCourse();
+    const { view } = await open('/start-round');
+    await press(view, 'button', /^Course/);
+    await press(view, 'radio', /^Surrey Hills/);
+    await db.exec('ALTER TABLE round_players RENAME TO broken');
+    await press(view, 'button', 'Start Round');
+    expect(await view.findByText(/The round didn't start, and nothing was saved/)).toBeTruthy();
+    expect(await roundCount()).toBe(0);
+    await db.exec('ALTER TABLE broken RENAME TO round_players');
+
+    const save = mockServices.rounds.startRound.bind(mockServices.rounds);
+    let release = () => {};
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    const startRound = jest
+      .spyOn(mockServices.rounds, 'startRound')
+      .mockImplementation(async (round) => {
+        await slow;
+        return save(round);
+      });
+    await press(view, 'button', 'Start Round');
+    await press(view, 'button', 'Start Round');
+    release();
+    await view.findByText('Hole 1');
+    expect(startRound).toHaveBeenCalledTimes(1);
+    expect(await roundCount()).toBe(1);
+  });
+
+  it('shows playing groups for more than four, and scores by group', async () => {
+    await addCourse();
+    const { view } = await open('/start-round');
+    await press(view, 'button', /^Course/);
+    await press(view, 'radio', /^Surrey Hills/);
+    await press(view, 'button', /^Players/);
+    for (const name of ['Paul', 'Leah', 'Enrique', 'Bob']) {
+      await fireEvent.changeText(view.getByLabelText('Add a guest'), name);
+      await press(view, 'button', 'Add Guest');
+    }
+    await fireEvent.changeText(view.getByLabelText('Add a guest'), 'bob');
+    await press(view, 'button', 'Add Guest');
+    expect(view.getByText(/bob is already playing/)).toBeTruthy();
+    await press(view, 'button', 'Done');
+    expect(await view.findByText('Group 1: JP, Paul, Leah\nGroup 2: Enrique, Bob')).toBeTruthy();
+    await press(view, 'button', 'Start Round');
+    await view.findByText('Leah');
+    expect(view.queryByText('Bob')).toBeNull();
+    await press(view, 'button', 'Group 2');
+    expect(view.getByText('Bob')).toBeTruthy();
+  });
+
+  it('keeps the development practice round out of real setup', async () => {
+    await ensurePracticeRound(db, USER);
+    const { view } = await open('/start-round');
+    await press(view, 'button', /^Course: Choose a course/);
+    expect(await view.findByText('No courses yet.')).toBeTruthy();
+    await view.unmount();
+    const listed = jest.spyOn(mockServices.rounds, 'listInProgress');
+    const play = await open('/play');
+    await waitFor(() => expect(listed).toHaveBeenCalled());
+    expect(await listed.mock.results[0]!.value).toHaveLength(1); // on the phone, but not shown
+    expect(play.view.queryByText('ROUND IN PROGRESS')).toBeNull();
+  });
+
+  it('explains when setup cannot be read, and recovers', async () => {
+    await db.exec('ALTER TABLE courses RENAME TO courses_x');
+    const { view } = await open('/start-round');
+    expect(await view.findByText("Couldn't set up a round")).toBeTruthy();
+    await db.exec('ALTER TABLE courses_x RENAME TO courses');
+    await press(view, 'button', 'Try Again');
+    expect(await view.findByText('Choose a course')).toBeTruthy();
+  });
+});

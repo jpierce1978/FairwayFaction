@@ -16,7 +16,12 @@ export function createMockHomeData(now: Date = new Date(), withActiveRound = fal
   return {
     currentUser: { displayName: 'JP' },
     activeRound: withActiveRound
-      ? { roundId: MOCK_ACTIVE_ROUND_ID, factionName: 'Saturday Golf', currentHole: 7 }
+      ? {
+          roundId: MOCK_ACTIVE_ROUND_ID,
+          factionName: 'Saturday Golf',
+          courseName: 'Surrey Hills',
+          currentHole: 7,
+        }
       : null,
     nextRound: {
       scheduledRoundId: asId<'ScheduledRoundId'>(
