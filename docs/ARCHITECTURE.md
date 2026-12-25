@@ -30,6 +30,7 @@ Dependency direction follows DOMAIN_MAP §17: infrastructure wraps domains, neve
 | `src/providers/`                        | React context: `ServicesProvider` (DB + services), `AuthProvider` (session → `AuthStatus`).                                                               |
 | `src/domains/<name>/`                   | `types.ts` (strongly typed models), `validation.ts`, rules. Auth, factions, scheduling, courses, rounds, scoring, games, ledger, statistics, permissions. |
 | `src/games/core/`                       | `GameModule`, `RoundContext`, validation types, `GameRegistry`, `calculateGames`.                                                                         |
+| `src/games/<key>/`                      | Production games: `stroke-play`, `modified-stableford`, `best-ball`. Shared totals/tie logic is in `core/competitions.ts`.                                |
 | `src/games/sample/`                     | The one **sample** module (`sample-low-total`). Dev/test registry only.                                                                                   |
 | `src/infrastructure/database/sqlite/`   | `SqlDatabase` seam, expo-sqlite adapter, migrator + migrations, repositories.                                                                             |
 | `src/infrastructure/database/supabase/` | Supabase client factory.                                                                                                                                  |
@@ -114,7 +115,8 @@ GameModule<TConfig, TState, TResult> {
 - `calculateGames` recomputes every `GameInstance` deterministically (DOMAIN_MAP §20). One broken or unavailable
   game yields an `INVALID`/`UNAVAILABLE` outcome and never blocks the others. Ties are surfaced through
   `validateCompletion.unresolvedTies`; nothing invents a result (UX_SPEC §31).
-- The UI displays `summary`/results; it never calculates. The production registry is **empty** in Milestone 1.
+- The UI displays `summary`/results; it never calculates. The production registry holds Stroke Play,
+  Modified Stableford and Team Best Ball, gross only (DECISIONS D-23, D-24). No screen offers them yet.
 
 ## 7. Permissions and entitlements
 
@@ -136,18 +138,19 @@ GameModule<TConfig, TState, TResult> {
 
 ## 9. Testing
 
-| Suite                | What it proves                                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `migrations`         | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints |
-| `mutationQueue`      | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour            |
-| `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation              |
-| `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                    |
-| `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                           |
-| `permissions`        | capability resolution                                                                                       |
-| `home`, `navigation` | Home priority order/staleness; real route components: 4 main tabs vs 4 round tabs                           |
-| `designTokens`       | CSS vars ⇄ TS tokens ⇄ Tailwind config in sync; WCAG AA contrast of text pairs                              |
-| `auth`               | dev auth, chunked secure storage, config                                                                    |
-| `supabase`           | migrations on real Postgres (PGlite) and RLS behaviour per role                                             |
+| Suite                | What it proves                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `migrations`         | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints    |
+| `mutationQueue`      | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour               |
+| `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation                 |
+| `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                       |
+| `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                              |
+| `games`              | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings |
+| `permissions`        | capability resolution                                                                                          |
+| `home`, `navigation` | Home priority order/staleness; real route components: 4 main tabs vs 4 round tabs                              |
+| `designTokens`       | CSS vars ⇄ TS tokens ⇄ Tailwind config in sync; WCAG AA contrast of text pairs                                 |
+| `auth`               | dev auth, chunked secure storage, config                                                                       |
+| `supabase`           | migrations on real Postgres (PGlite) and RLS behaviour per role                                                |
 
 ## 10. Known limits after Milestone 1
 
@@ -155,5 +158,5 @@ GameModule<TConfig, TState, TResult> {
   lint, Metro bundle, component/navigation tests, and a web render of the error state.
 - The Supabase RLS suite runs on PGlite with `auth.users`/`auth.uid()`/roles stubbed; it is strong evidence, not a substitute for
   `supabase db reset` against the real stack.
-- No cloud transport, no pull sync, no real-time, no production games, no GPS, no payments/RevenueCat/GHIN/push.
+- No cloud transport, no pull sync, no real-time, no game setup or scoring screens, no GPS, no payments/RevenueCat/GHIN/push.
 - Web is intentionally unsupported (expo-sqlite web is experimental).
