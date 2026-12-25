@@ -20,6 +20,8 @@ function GuideSection({ title, children }: { title: string; children: readonly s
 export function GameGuideScreen() {
   const router = useRouter();
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
+  // A guide opened directly has no history, so Back still has to lead to the library.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/games'));
   const guide = findGameGuide(typeof gameId === 'string' ? gameId : '');
 
   if (!guide) {
@@ -29,14 +31,14 @@ export function GameGuideScreen() {
           Game not found
         </Text>
         <Text tone="muted">This game guide may have moved.</Text>
-        <Button label="Back to Games" onPress={() => router.replace('/games')} />
+        <Button label="Back to Games" onPress={goBack} />
       </Screen>
     );
   }
 
   return (
     <Screen>
-      <Button label="← All Games" variant="ghost" onPress={() => router.back()} />
+      <Button label="← All Games" variant="ghost" onPress={goBack} />
       <View className="gap-2">
         <Text variant="title" accessibilityRole="header">
           {guide.title}

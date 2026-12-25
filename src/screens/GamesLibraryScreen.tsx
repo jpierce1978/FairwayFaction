@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Card, Screen, Text, TextField } from '@/components/ui';
+import { Button, Card, Screen, Text, TextField } from '@/components/ui';
 import { GAME_GUIDES, searchGameGuides, type GameCategory } from '@/games/catalog/gameGuides';
 
 type Filter = 'all' | GameCategory;
@@ -24,6 +24,12 @@ export function GamesLibraryScreen() {
 
   return (
     <Screen>
+      <Button
+        label="← Back"
+        variant="ghost"
+        className="self-start"
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/play'))}
+      />
       <View className="gap-1">
         <Text variant="title" accessibilityRole="header">
           Games Library

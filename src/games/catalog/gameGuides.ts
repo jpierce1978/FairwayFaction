@@ -87,15 +87,46 @@ export const GAME_GUIDES: readonly GameGuide[] = [
     caveat: 'Not all Modified Stableford events use the same point table.',
   },
   {
+    id: 'four-ball',
+    guideVersion: 1,
+    title: 'Four-Ball',
+    category: 'team',
+    shortDescription: 'Two partners; the lower score counts on each hole.',
+    suggestedPlayers: '2 per side',
+    requiredInputs: ['hole-strokes'],
+    calculationMode: 'rules-dependent',
+    summary:
+      'The official Rules of Golf partner format (Rule 23): both partners play their own ball and one score counts per hole.',
+    setup: [
+      'Form sides of exactly two partners.',
+      'Choose match play or stroke play.',
+      'Choose gross scoring; net requires validated handicaps.',
+    ],
+    howToPlay: [
+      'Each partner plays their own ball on every hole.',
+      "Enter each partner's own strokes once.",
+      "The lower of the two partners' scores is the side's score for the hole.",
+    ],
+    scoring:
+      "Count one score per side on each hole: the lower partner score. In stroke play, add the side's hole scores; in match play, compare them hole by hole.",
+    winning:
+      'In stroke play, the lowest side total wins. In match play, the side that wins more holes wins the match.',
+    example: 'Partners score 4 and 5 on a hole: the side scores 4.',
+    variations: ['Four-ball match play', 'Four-ball stroke play'],
+    caveat:
+      'If your group counts two or more scores per hole, or plays teams of three or more, use Team Best Ball instead.',
+  },
+  {
     id: 'best-ball',
     guideVersion: 1,
-    title: 'Best Ball / Four-Ball',
+    title: 'Team Best Ball / Two Low Balls',
     category: 'team',
-    shortDescription: 'Each golfer plays their own ball; best team scores count.',
+    shortDescription: 'Each golfer plays their own ball; the best N team scores count.',
     suggestedPlayers: '2+ per team',
     requiredInputs: ['hole-strokes'],
     calculationMode: 'automatic-from-strokes',
-    summary: 'Do not confuse Best Ball with Scramble: everybody plays their own ball.',
+    summary:
+      'A group format where everybody plays their own ball and you choose how many scores count. It is a house variant of official Four-Ball.',
     setup: [
       'Assign golfers to teams.',
       'Choose best 1, best 2, or another valid count per hole.',
@@ -110,7 +141,7 @@ export const GAME_GUIDES: readonly GameGuide[] = [
       'Sum the best N individual hole scores per team; use the same N for all teams unless the event rules explicitly specify otherwise.',
     winning: "Lowest agreed aggregate team strokes wins, subject to your competition's tie rule.",
     example: 'Four teammates score 4, 5, 6, 4 on a hole; best two balls count as 4 + 4 = 8.',
-    variations: ['One best ball', 'Two best balls', 'Front/back separate games'],
+    variations: ['One best ball', 'Two best balls (two low balls)', 'Front/back separate games'],
   },
   {
     id: 'scramble',
@@ -307,14 +338,24 @@ export function findGameGuide(id: string): GameGuide | undefined {
   return GAME_GUIDES.find((game) => game.id === id);
 }
 
+/** Lets "four ball" and "Four-Ball" match the same text. */
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 export function searchGameGuides(query: string, category?: GameCategory): readonly GameGuide[] {
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = normalizeSearchText(query);
+  // Text with nothing searchable in it (e.g. "???") matches no game; a blank query matches all.
+  if (!needle && query.trim()) return [];
   return GAME_GUIDES.filter(
     (game) =>
       (!category || game.category === category) &&
       (!needle ||
         [game.title, game.shortDescription, game.summary].some((text) =>
-          text.toLocaleLowerCase().includes(needle),
+          normalizeSearchText(text).includes(needle),
         )),
   );
 }

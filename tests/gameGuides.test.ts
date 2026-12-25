@@ -1,8 +1,8 @@
 import { GAME_GUIDES, findGameGuide, searchGameGuides } from '../src/games/catalog/gameGuides';
 
 describe('offline golf game discovery catalog', () => {
-  it('has ten stable, unique guide IDs and complete rule/help fields', () => {
-    expect(GAME_GUIDES).toHaveLength(10);
+  it('has stable, unique guide IDs and complete rule/help fields', () => {
+    expect(GAME_GUIDES).toHaveLength(11);
     expect(new Set(GAME_GUIDES.map((game) => game.id)).size).toBe(GAME_GUIDES.length);
     for (const game of GAME_GUIDES) {
       expect(game.guideVersion).toBe(1);
@@ -25,6 +25,7 @@ describe('offline golf game discovery catalog', () => {
   it('supports category and case-insensitive text search', () => {
     expect(searchGameGuides('sTaBlEfOrD').map((game) => game.id)).toEqual(['modified-stableford']);
     expect(searchGameGuides('', 'team').map((game) => game.id)).toEqual([
+      'four-ball',
       'best-ball',
       'scramble',
       'vegas',
@@ -43,5 +44,18 @@ describe('offline golf game discovery catalog', () => {
   it('distinguishes scramble team strokes from individual own-ball formats', () => {
     expect(findGameGuide('scramble')?.caveat).toMatch(/team scorecard/i);
     expect(findGameGuide('best-ball')?.summary).toMatch(/own ball/i);
+  });
+
+  it('separates official Four-Ball from the configurable team variant, and finds both', () => {
+    for (const query of ['Four-Ball', 'four ball']) {
+      expect(searchGameGuides(query).map((game) => game.id)).toEqual(['four-ball', 'best-ball']);
+    }
+    expect(findGameGuide('four-ball')?.suggestedPlayers).toBe('2 per side');
+    expect(findGameGuide('best-ball')?.title).toBe('Team Best Ball / Two Low Balls');
+  });
+
+  it('treats a blank query as everything and a punctuation-only query as no match', () => {
+    expect(searchGameGuides('  ')).toHaveLength(GAME_GUIDES.length);
+    expect(searchGameGuides('???')).toEqual([]);
   });
 });
