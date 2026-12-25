@@ -4,6 +4,7 @@ import type { RoundContext } from '@/games/core/types';
 import type { Course, CourseTee, Hole, TeeHole } from '@/domains/courses/types';
 import type { Round, RoundPlayer, RoundTeam, RoundTeamMember } from '@/domains/rounds/types';
 import type { GameInstance } from '@/domains/games/types';
+import type { FactionRole } from '@/domains/factions/types';
 import type { JsonObject } from '@/types/common';
 import {
   asId,
@@ -159,4 +160,18 @@ export async function loadGameInstances(
     configuration: JSON.parse(s(r.configuration)) as JsonObject,
     status: s(r.status) as GameInstance['status'],
   }));
+}
+
+/** The user's role in a faction, or null when they are not an active member on this device. */
+export async function loadFactionRole(
+  db: SqlExecutor,
+  factionId: FactionId | null,
+  userId: UserId,
+): Promise<FactionRole | null> {
+  if (factionId === null) return null;
+  const row = await db.get<{ role: FactionRole }>(
+    `SELECT role FROM faction_members WHERE faction_id = ? AND user_id = ? AND status = 'ACTIVE'`,
+    [factionId, userId],
+  );
+  return row?.role ?? null;
 }

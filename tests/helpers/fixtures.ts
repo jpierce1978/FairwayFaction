@@ -30,8 +30,8 @@ export const fixedClock =
   () =>
     iso;
 
-export async function migratedDb(): Promise<SqlDatabase> {
-  const db = createNodeSqliteDatabase();
+export async function migratedDb(path?: string): Promise<SqlDatabase> {
+  const db = createNodeSqliteDatabase(path);
   await runMigrations(db, MIGRATIONS);
   return db;
 }

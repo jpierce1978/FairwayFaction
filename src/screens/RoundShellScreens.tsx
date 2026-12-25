@@ -2,21 +2,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, Screen, StatusPill, Text } from '@/components/ui';
 import { PlaceholderScreen } from './PlaceholderScreen';
 
-export function ScoreShellScreen() {
-  const { roundId } = useLocalSearchParams<{ roundId: string }>();
-  return (
-    <PlaceholderScreen
-      title="Score"
-      description={`Primary score entry for round ${roundId?.slice(0, 8) ?? ''}. Scores will write to local SQLite first, then sync.`}
-      planned={[
-        'Hole header, per-player par-aware score buttons (UX_SPEC §19–20)',
-        'Instant record + undo, no confirmation dialogs',
-        'Game status strip, Next Hole',
-      ]}
-    />
-  );
-}
-
 export function GamesShellScreen() {
   return (
     <PlaceholderScreen
