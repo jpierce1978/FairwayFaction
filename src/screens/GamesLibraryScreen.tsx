@@ -17,13 +17,20 @@ export function GamesLibraryScreen() {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const games = useMemo(() => searchGameGuides(query, filter === 'all' ? undefined : filter), [query, filter]);
+  const games = useMemo(
+    () => searchGameGuides(query, filter === 'all' ? undefined : filter),
+    [query, filter],
+  );
 
   return (
     <Screen>
       <View className="gap-1">
-        <Text variant="title" accessibilityRole="header">Games Library</Text>
-        <Text tone="muted">Not sure what to play? Find a game and learn the rules before your round.</Text>
+        <Text variant="title" accessibilityRole="header">
+          Games Library
+        </Text>
+        <Text tone="muted">
+          Not sure what to play? Find a game and learn the rules before your round.
+        </Text>
       </View>
       <TextField
         label="Search golf games"
@@ -33,7 +40,11 @@ export function GamesLibraryScreen() {
         autoCorrect={false}
         returnKeyType="search"
       />
-      <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel="Game categories">
+      <View
+        className="flex-row flex-wrap gap-2"
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Game categories"
+      >
         {filters.map(({ key, label }) => (
           <Pressable
             key={key}
@@ -43,38 +54,64 @@ export function GamesLibraryScreen() {
             accessibilityState={{ checked: filter === key }}
             onPress={() => setFilter(key)}
           >
-            <Text variant="label" tone={filter === key ? 'onPrimary' : 'default'}>{label}</Text>
+            <Text variant="label" tone={filter === key ? 'onPrimary' : 'default'}>
+              {label}
+            </Text>
           </Pressable>
         ))}
       </View>
-      <Text variant="caption" tone="muted">{games.length} of {GAME_GUIDES.length} games</Text>
+      <Text variant="caption" tone="muted">
+        {games.length} of {GAME_GUIDES.length} games
+      </Text>
       {games.length === 0 ? (
         <Card className="gap-2">
           <Text variant="heading">No games found</Text>
           <Text tone="muted">Try a different name or category.</Text>
         </Card>
-      ) : games.map((game) => (
-        <Pressable
-          key={game.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Learn ${game.title} rules`}
-          onPress={() => router.push({ pathname: '/games/[gameId]', params: { gameId: game.id } })}
-          className="min-h-touch rounded-2xl border border-border bg-surface p-4 active:opacity-80"
-        >
-          <View className="gap-2">
-            <View className="flex-row items-start justify-between gap-2">
-              <Text variant="heading" className="flex-1">{game.title}</Text>
-              <Text variant="caption" tone="primary">View rules ›</Text>
+      ) : (
+        games.map((game) => (
+          <Pressable
+            key={game.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Learn ${game.title} rules`}
+            onPress={() =>
+              router.push({ pathname: '/games/[gameId]', params: { gameId: game.id } })
+            }
+            className="min-h-touch rounded-2xl border border-border bg-surface p-4 active:opacity-80"
+          >
+            <View className="gap-2">
+              <View className="flex-row items-start justify-between gap-2">
+                <Text variant="heading" className="flex-1">
+                  {game.title}
+                </Text>
+                <Text variant="caption" tone="primary">
+                  View rules ›
+                </Text>
+              </View>
+              <Text>{game.shortDescription}</Text>
+              <Text variant="caption" tone="muted">
+                Players: {game.suggestedPlayers} ·{' '}
+                {game.category === 'side'
+                  ? 'Side game'
+                  : game.category === 'team'
+                    ? 'Team game'
+                    : 'Individual'}
+              </Text>
+              <Text variant="caption" tone="muted">
+                {game.calculationMode === 'automatic-from-strokes'
+                  ? 'Uses normal hole scores'
+                  : 'Additional game rules or events required'}
+              </Text>
             </View>
-            <Text>{game.shortDescription}</Text>
-            <Text variant="caption" tone="muted">Players: {game.suggestedPlayers} · {game.category === 'side' ? 'Side game' : game.category === 'team' ? 'Team game' : 'Individual'}</Text>
-            <Text variant="caption" tone="muted">{game.calculationMode === 'automatic-from-strokes' ? 'Uses normal hole scores' : 'Additional game rules or events required'}</Text>
-          </View>
-        </Pressable>
-      ))}
+          </Pressable>
+        ))
+      )}
       <Card className="gap-2">
         <Text variant="label">More games coming</Text>
-        <Text variant="caption" tone="muted">Guides work offline. Game scoring and adding games to live rounds will be enabled as their engines are tested.</Text>
+        <Text variant="caption" tone="muted">
+          Guides work offline. Game scoring and adding games to live rounds will be enabled as their
+          engines are tested.
+        </Text>
       </Card>
     </Screen>
   );

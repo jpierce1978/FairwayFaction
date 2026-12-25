@@ -7,7 +7,11 @@ function GuideSection({ title, children }: { title: string; children: readonly s
   return (
     <Card className="gap-2">
       <Text variant="heading">{title}</Text>
-      {children.map((line, index) => <Text key={index}>{index + 1}. {line}</Text>)}
+      {children.map((line, index) => (
+        <Text key={index}>
+          {index + 1}. {line}
+        </Text>
+      ))}
     </Card>
   );
 }
@@ -21,7 +25,9 @@ export function GameGuideScreen() {
   if (!guide) {
     return (
       <Screen>
-        <Text variant="heading" accessibilityRole="header">Game not found</Text>
+        <Text variant="heading" accessibilityRole="header">
+          Game not found
+        </Text>
         <Text tone="muted">This game guide may have moved.</Text>
         <Button label="Back to Games" onPress={() => router.replace('/games')} />
       </Screen>
@@ -32,13 +38,15 @@ export function GameGuideScreen() {
     <Screen>
       <Button label="← All Games" variant="ghost" onPress={() => router.back()} />
       <View className="gap-2">
-        <Text variant="title" accessibilityRole="header">{guide.title}</Text>
+        <Text variant="title" accessibilityRole="header">
+          {guide.title}
+        </Text>
         <Text variant="heading">{guide.shortDescription}</Text>
         <Text tone="muted">Suggested players: {guide.suggestedPlayers}</Text>
         <Text>{guide.summary}</Text>
       </View>
-      <GuideSection title="Set it up" >{guide.setup}</GuideSection>
-      <GuideSection title="How to play" >{guide.howToPlay}</GuideSection>
+      <GuideSection title="Set it up">{guide.setup}</GuideSection>
+      <GuideSection title="How to play">{guide.howToPlay}</GuideSection>
       <Card className="gap-2">
         <Text variant="heading">How scoring works</Text>
         <Text>{guide.scoring}</Text>
@@ -52,7 +60,12 @@ export function GameGuideScreen() {
         <Text>{guide.example}</Text>
       </Card>
       <GuideSection title="Popular variations">{guide.variations}</GuideSection>
-      {guide.caveat ? <Card className="gap-2"><Text variant="label">Important rule</Text><Text>{guide.caveat}</Text></Card> : null}
+      {guide.caveat ? (
+        <Card className="gap-2">
+          <Text variant="label">Important rule</Text>
+          <Text>{guide.caveat}</Text>
+        </Card>
+      ) : null}
       <Card className="gap-2">
         <Text variant="label">App scoring availability</Text>
         <Text tone="muted">
@@ -60,7 +73,9 @@ export function GameGuideScreen() {
             ? 'This game can be calculated from hole strokes once its scoring module is available.'
             : 'This game needs extra rules, choices, or events that cannot always be inferred from a stroke scorecard.'}
         </Text>
-        <Text variant="caption" tone="muted">Adding a game to a real round is not available in this early build.</Text>
+        <Text variant="caption" tone="muted">
+          Adding a game to a real round is not available in this early build.
+        </Text>
       </Card>
     </Screen>
   );
