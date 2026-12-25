@@ -78,7 +78,7 @@ describe('Start Round', () => {
       db,
       registry,
       courses,
-      rounds: new RoundRepository(db, queue, registry),
+      rounds: new RoundRepository(db, queue, registry, sequentialIds('r')),
       scores: new ScoreRepository(db, queue, DEVICE, sequentialIds('s')),
     };
     mockServices = services;

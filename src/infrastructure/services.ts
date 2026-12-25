@@ -78,7 +78,7 @@ export async function createAppServices(): Promise<AppServices> {
     syncService,
     profiles: new ProfileRepository(db, mutationQueue),
     courses: new CourseRepository(db, mutationQueue, generateId),
-    rounds: new RoundRepository(db, mutationQueue, registry),
+    rounds: new RoundRepository(db, mutationQueue, registry, generateId),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),
   };
 }

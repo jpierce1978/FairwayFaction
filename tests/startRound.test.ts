@@ -165,7 +165,7 @@ describe('saving a round', () => {
   beforeEach(async () => {
     db = await migratedDb();
     const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
-    rounds = new RoundRepository(db, queue, registry);
+    rounds = new RoundRepository(db, queue, registry, sequentialIds('r'));
     courses = new CourseRepository(db, queue, ids);
   });
   const build = (setup: RoundSetup, now = NOW) =>

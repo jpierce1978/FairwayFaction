@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,6 +38,15 @@ function LiveScore({ roundId }: { roundId: RoundId }) {
   const router = useRouter();
   const state = useScoreEntry(roundId);
   const goHome = () => router.replace('/');
+
+  // Round Check links to the hole and player that need a score. Used once, then forgotten.
+  const { player, hole } = useLocalSearchParams<{ player?: string; hole?: string }>();
+  const openPlayerHole = state.status === 'ready' ? state.openPlayerHole : null;
+  useEffect(() => {
+    if (!openPlayerHole || !player || !hole) return;
+    openPlayerHole(asId<'RoundPlayerId'>(player), asId<'HoleId'>(hole));
+    router.setParams({ player: undefined, hole: undefined });
+  }, [hole, openPlayerHole, player, router]);
 
   switch (state.status) {
     case 'loading':
@@ -80,12 +89,24 @@ function LiveScore({ roundId }: { roundId: RoundId }) {
       );
     case 'ready':
       return (
-        <Scorecard state={state} onOpenGames={() => router.navigate(`/round/${roundId}/games`)} />
+        <Scorecard
+          state={state}
+          onOpenGames={() => router.navigate(`/round/${roundId}/games`)}
+          onFinish={() => router.push(`/round-check/${roundId}`)}
+        />
       );
   }
 }
 
-function Scorecard({ state, onOpenGames }: { state: ScoreEntryReady; onOpenGames: () => void }) {
+function Scorecard({
+  state,
+  onOpenGames,
+  onFinish,
+}: {
+  state: ScoreEntryReady;
+  onOpenGames: () => void;
+  onFinish: () => void;
+}) {
   const { entry } = state;
   const [choosingHole, setChoosingHole] = useState(false);
   const [moreFor, setMoreFor] = useState<RoundPlayerId | null>(null);
@@ -137,7 +158,7 @@ function Scorecard({ state, onOpenGames }: { state: ScoreEntryReady; onOpenGames
         ))}
         {state.games.length > 0 ? <GameStrip games={state.games} onPress={onOpenGames} /> : null}
       </ScrollView>
-      <Footer state={state} onNext={() => goToHole(entry.next.id)} />
+      <Footer state={state} onNext={() => goToHole(entry.next.id)} onFinish={onFinish} />
     </Screen>
   );
 }
@@ -433,7 +454,15 @@ function GameStrip({ games, onPress }: { games: GameStatusLine[]; onPress: () =>
   );
 }
 
-function Footer({ state, onNext }: { state: ScoreEntryReady; onNext: () => void }) {
+function Footer({
+  state,
+  onNext,
+  onFinish,
+}: {
+  state: ScoreEntryReady;
+  onNext: () => void;
+  onFinish: () => void;
+}) {
   const { entry } = state;
   const progress = entry.roundComplete
     ? 'All holes scored'
@@ -464,9 +493,10 @@ function Footer({ state, onNext }: { state: ScoreEntryReady; onNext: () => void 
           {state.isOffline ? <StatusPill label="Offline • Scores saved" tone="warning" /> : null}
         </View>
       ) : null}
+      {state.readyToFinish ? <Button label="Finish Round" onPress={onFinish} /> : null}
       <Button
         label={`Next Hole (${entry.next.holeNumber})`}
-        variant={entry.holeComplete ? 'primary' : 'secondary'}
+        variant={entry.holeComplete && !state.readyToFinish ? 'primary' : 'secondary'}
         onPress={onNext}
       />
     </View>
