@@ -139,5 +139,38 @@ There is no transport yet, and each attempt counts as a failure, so five would m
 phone but would not retry by itself). The screen says "Saved on this phone" and never claims a score is synced.
 
 **D-30 · Home's simulated round is a real local round in development builds.**
-`src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It exists because Start Round is not
-built, and it is unreachable in production builds.
+`src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It is for trying score entry without
+setting anything up. It is unreachable in production builds, and its course, guests and round never appear in Start Round or Play.
+
+## Start Round
+
+**D-31 · Start Round is one summary with every row editable, prefilled from the last round.**
+UX_SPEC §13.2 asks four questions and §14 asks for a summary; the summary covers both, because each row opens its own question and a
+repeat round is one tap. Course, players and games carry over. Teams and playing groups do not: they are dealt again. Choices live in
+memory until Start is tapped, so no `DRAFT` rounds are written. Group quick start from a template waits for groups to exist.
+
+**D-32 · Courses are typed in from the scorecard: a name and each hole's par.**
+There is no course data source yet (issue #4). Nothing is estimated: without a tee's real rating, slope and yardage the round has no
+tee and no hole handicaps, which gross scoring does not need. A saved course cannot be edited yet, because its pars are shared by every
+round played on it.
+
+**D-33 · A round starts whole or not at all.**
+`RoundRepository.startRound` re-checks the start rules, then writes the guests, round, players, teams and games with their queued
+mutations in one transaction, parents first. `course` and `hole` joined the synced entities. As with scores, sync is not triggered (D-29).
+
+**D-34 · Guests belong to whoever added them and are reused by name.**
+Typing a known guest's name picks that guest, so history does not split across copies. Two players with the same name cannot be in one
+round, because a scorecard could not tell them apart.
+
+**D-35 · Default split: foursomes as even as possible, and two teams (or one per foursome when there are more than eight players).**
+Five players are 3 and 2, never 4 and 1. Once arranged by hand, late changes only move the people who came or went. Team sizes are
+judged by the game (SCREEN_CONTRACTS §6), so its own message is what blocks Start.
+
+**D-36 · Games offer ready-made settings, and the round stores the full configuration.**
+`src/games/options.ts` lists them. A last round whose settings no longer match an option leaves that game out instead of swapping rules.
+
+**D-37 · Several rounds can be in progress.**
+Finish Round is not built, so an unfinished round must not block the next one. Home shows the newest; Play lists them all.
+
+**D-38 · The development auth mock gives the same email the same user id on that phone.**
+Sessions still end when the app closes, but signing up again with the same email reopens that person's rounds instead of orphaning them.

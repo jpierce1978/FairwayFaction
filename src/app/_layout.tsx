@@ -24,6 +24,7 @@ function RootNavigator() {
       <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="round/[roundId]" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="start-round" />
         <Stack.Screen name="faction/[factionId]" options={{ headerShown: true, title: 'Group' }} />
         <Stack.Screen
           name="round-preview/[scheduledRoundId]"

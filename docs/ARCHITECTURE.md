@@ -135,7 +135,7 @@ GameModule<TConfig, TState, TResult> {
 - `(tabs)`: Home / Play / Groups / Me. `round/[roundId]`: Score / Games / GPS / Round (replaces the main tabs, UX_SPEC §4).
 - Without Supabase env vars the app uses an **in-memory dev auth mock** (flagged in the UI in dev builds).
   Apple/Google buttons exist but return a clear "not set up yet" message.
-- Built screens: auth flow, basic profile, Home (mock data), Me, Live Score, shells for everything else.
+- Built screens: auth flow, basic profile, Start Round, Play, Home (real active round, mock data otherwise), Me, Live Score, shells for everything else.
 
 ## 9. Testing
 
@@ -146,6 +146,8 @@ GameModule<TConfig, TState, TResult> {
 | `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation                 |
 | `scoreEntry`         | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                      |
 | `scoreScreen`        | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                       |
+| `startRound`         | setup rules, teams and groups, saving a round whole or not at all, repeating the last round                    |
+| `startRoundFlow`     | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                      |
 | `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                       |
 | `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                              |
 | `games`              | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings |
@@ -161,5 +163,5 @@ GameModule<TConfig, TState, TResult> {
   lint, Metro bundle, component/navigation tests, and a web render of the error state.
 - The Supabase RLS suite runs on PGlite with `auth.users`/`auth.uid()`/roles stubbed; it is strong evidence, not a substitute for
   `supabase db reset` against the real stack.
-- No cloud transport, no pull sync, no real-time, no game setup or scoring screens, no GPS, no payments/RevenueCat/GHIN/push.
+- No cloud transport, no pull sync, no real-time, no in-round Games standings or Finish Round, no GPS, no payments/RevenueCat/GHIN/push.
 - Web is intentionally unsupported (expo-sqlite web is experimental).

@@ -10,6 +10,8 @@ export const SYNCED_ENTITY_TYPES = [
   'faction_invite',
   'scheduled_round',
   'round_rsvp',
+  'course',
+  'hole',
   'guest_profile',
   'round',
   'round_player',
