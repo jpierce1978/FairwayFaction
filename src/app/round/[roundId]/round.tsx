@@ -1,3 +1,3 @@
-import { RoundMenuShellScreen } from '@/screens/RoundShellScreens';
+import { RoundMenuScreen } from '@/screens/RoundMenuScreen';
 
-export default RoundMenuShellScreen;
+export default RoundMenuScreen;

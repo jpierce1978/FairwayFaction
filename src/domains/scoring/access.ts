@@ -38,6 +38,6 @@ export function canScorePlayer(
 }
 
 /** Scores are entered while a round is being played or checked; otherwise they are view only. */
-export function isRoundOpenForScoring(round: Round): boolean {
+export function isRoundOpenForScoring(round: Pick<Round, 'status'>): boolean {
   return round.status === 'ACTIVE' || round.status === 'FINALIZING';
 }

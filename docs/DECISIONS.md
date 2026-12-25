@@ -170,7 +170,35 @@ judged by the game (SCREEN_CONTRACTS §6), so its own message is what blocks Sta
 `src/games/options.ts` lists them. A last round whose settings no longer match an option leaves that game out instead of swapping rules.
 
 **D-37 · Several rounds can be in progress.**
-Finish Round is not built, so an unfinished round must not block the next one. Home shows the newest; Play lists them all.
+An unfinished round must not block the next one. Home shows the newest; Play lists them all.
 
 **D-38 · The development auth mock gives the same email the same user id on that phone.**
 Sessions still end when the app closes, but signing up again with the same email reopens that person's rounds instead of orphaning them.
+
+## Finish Round
+
+**D-39 · Finishing is allowed with missing scores or ties, but only after they are shown.**
+Golfers stop for rain and darkness, and ties happen. Round Check lists every open item; a round with any that could still be entered
+needs "Finish Anyway". Missing
+scores stay empty, an undecided game saves no winner, and a tie is saved as a tie (D-10). Only two things block finishing: a round with no
+scores at all, and a score in conflict. Picking a tie's winner by hand is not built.
+
+**D-40 · Finishing goes from `ACTIVE` to `COMPLETE` in one transaction. [deviation]**
+SCREEN_CONTRACTS §15 shows `ACTIVE → FINALIZING → COMPLETE`. Everything happens on one phone in one transaction, so there is no in-between
+state to be stranded in. `FINALIZING` stays available for when several phones must agree. `RoundRepository.finishRound` checks the round
+again from the saved scores and refuses if anything is open that the golfer was not shown. Finishing twice changes nothing.
+
+**D-41 · Decided results are saved to `game_results`; screens still recompute.**
+Saved rows let history and statistics count wins without running every game. They are written from the same calculation Results shows, and
+scores lock when the round completes, so the two cannot drift. Ledger entries are not written: settlement is separate work.
+
+**D-42 · A finished round can be reopened by whoever may finish it.**
+This is how a wrong score is corrected (D-28). Reopening removes the saved results and makes the round active; finishing again saves new
+ones. `ScoreRepository` refuses changes to a round that is not open, so a late tap cannot alter a finished one. This guards this phone's own
+writes only: scores arriving from other phones after a round is final are still a sync conflict to resolve (D-12).
+
+**D-43 · Development practice rounds cannot be finished.**
+They never sync (D-30), and must not appear in history or statistics.
+
+**D-44 · A part round never shows a total on Home, and is listed after full cards in Results.**
+Totals over different numbers of holes do not compare. Home lists the five latest finished rounds; a full Round History screen comes later.

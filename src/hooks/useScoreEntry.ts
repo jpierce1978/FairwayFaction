@@ -4,7 +4,8 @@ import { useNetworkState } from 'expo-network';
 import { ensurePracticeRound, isPracticeRound } from '@/dev/practiceRound';
 import type { GameInstance } from '@/domains/games/types';
 import { buildGameStatus, type GameStatusLine } from '@/domains/games/status';
-import type { Scorer } from '@/domains/scoring/access';
+import { canFinishRound } from '@/domains/rounds/finish';
+import { isRoundOpenForScoring, type Scorer } from '@/domains/scoring/access';
 import {
   applyScore,
   buildScoreEntry,
@@ -56,6 +57,10 @@ export interface ScoreEntryReady {
   undo(): void;
   goToHole(holeId: HoleId): void;
   selectGroup(key: string): void;
+  /** Everyone has every score, and this person may finish the round. */
+  readyToFinish: boolean;
+  /** Opens the hole and group where this player's score is entered. */
+  openPlayerHole(playerId: RoundPlayerId, holeId: HoleId): void;
 }
 
 export type ScoreEntryState =
@@ -175,7 +180,12 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       if (!holeId || !userId) return;
       inOrder(async () => {
         const already = roundRef.current?.context.scores.some(
-          (s) => s.roundPlayerId === playerId && s.holeId === holeId && s.grossScore === gross,
+          (s) =>
+            s.roundPlayerId === playerId &&
+            s.holeId === holeId &&
+            s.grossScore === gross &&
+            // Entering a disputed score again confirms it.
+            s.syncStatus !== 'CONFLICT',
         );
         if (already) return;
         await write(
@@ -265,6 +275,17 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     setHoleId(resumeHole(current.context, group.players));
   }, []);
 
+  const openPlayerHole = useCallback((playerId: RoundPlayerId, atHole: HoleId) => {
+    const current = roundRef.current;
+    if (!current) return;
+    const group = scoringGroups(current.context, current.scorer).find((g) =>
+      g.players.some((p) => p.id === playerId),
+    );
+    if (!group || !current.context.holes.some((h) => h.id === atHole)) return;
+    setGroupKey(group.key);
+    setHoleId(atHole);
+  }, []);
+
   const retry = useCallback(() => {
     setLoad('loading');
     reload();
@@ -276,7 +297,16 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     const group = groups.find((g) => g.key === groupKey) ?? defaultGroup(groups);
     const entry = group && buildScoreEntry(round.context, round.scorer, group, holeId);
     if (!group || !entry) return null;
-    return { groups, groupKey: group.key, entry };
+    const { context, scorer } = round;
+    const everyGroupDone = groups.every(
+      (g) => buildScoreEntry(context, scorer, g, holeId)?.roundComplete,
+    );
+    const readyToFinish =
+      everyGroupDone &&
+      isRoundOpenForScoring(context.round) &&
+      !isPracticeRound(context.round.id) &&
+      canFinishRound(context.round, scorer.userId, scorer.factionRole);
+    return { groups, groupKey: group.key, entry, readyToFinish };
   }, [groupKey, holeId, round]);
 
   const games = useMemo(
@@ -294,12 +324,13 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     isOffline: network.isConnected === false || network.isInternetReachable === false,
     isPractice: isPracticeRound(roundId),
     lastSaved,
-    canUndo: undoSteps.length > 0,
+    canUndo: undoSteps.length > 0 && isRoundOpenForScoring(round!.context.round),
     saveError,
     recordScore,
     clearScore,
     undo,
     goToHole: setHoleId,
     selectGroup,
+    openPlayerHole,
   };
 }
