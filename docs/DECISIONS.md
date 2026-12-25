@@ -112,6 +112,6 @@ not ranked; a withdrawn team member's entered scores still count on the holes th
 Every setting is stored on the game instance, so a saved round keeps its own rules. Asking for net makes the game `INVALID` instead of
 quietly scoring gross. Front, back and overall are separate wins. The optional tiebreak is last 6, then 3, then 1 holes of the
 segment by hole number, dropping beaten entrants at each step; if still level, the tie is reported (D-10).
-Best Ball can add its counted balls (`COMBINED`) or play each ball as its own competition (`SEPARATE`). `SEPARATE` reads UX_SPEC's
-"Front #1 / Front #2" as lowest ball / second-lowest ball, following the group's known two-low-ball results. Revisit if the group
-means something else.
+Best Ball can add its counted balls (`COMBINED`) or play each ball as its own competition (`SEPARATE`). `SEPARATE` is the
+Saturday format: Front #1 is each team's lowest ball on every hole and Front #2 its second lowest, won independently, and the same on
+the back (confirmed in Bogey's comment on PR #6). It works by position, so teams of 3, 4 and 5 can play each other.

@@ -373,6 +373,32 @@ describe('Team Best Ball', () => {
     });
   });
 
+  it('plays teams of 3, 4 and 5 against each other by ball position', () => {
+    const rosters = {
+      A: { a1: 5, a2: 4, a3: 7 },
+      B: { b1: 6, b2: 3, b3: 7, b4: 6 },
+      C: { c1: 5, c2: 4, c3: 9, c4: 8, c5: 6 },
+    };
+    const golfers = Object.values(rosters).flatMap((r) => Object.entries(r));
+    const context = fullCourse({
+      players: golfers.map(([id], i) => makePlayer(id, id, { startOrder: i })),
+      ...teamsOf(Object.fromEntries(Object.entries(rosters).map(([t, r]) => [t, Object.keys(r)]))),
+      scores: golfers.flatMap(([id, gross]) => card(id, Array<number>(18).fill(gross))),
+    });
+    const { state } = bestBallModule.calculate(context, TWO_LOW_BALLS_CONFIG);
+    const totals = (label: string) =>
+      Object.fromEntries(
+        state.competitions
+          .find((c) => c.label === label)!
+          .standings.map((s) => [s.entrantId, s.total]),
+      );
+    expect(totals('Front #1')).toEqual({ A: 36, B: 27, C: 36 });
+    expect(totals('Front #2')).toEqual({ A: 45, B: 54, C: 45 });
+    // B wins ball #1; A and C are level on ball #2 to the last hole, so nobody wins it.
+    expect(state.competitions.map((c) => c.winnerId)).toEqual(['B', null, 'B', null]);
+    expect(state.competitions[1]!.unresolvedTie).toEqual(['A', 'C']);
+  });
+
   describe('team against team', () => {
     const players = ['a1', 'a2', 'b1', 'b2'].map((id, i) => makePlayer(id, id, { startOrder: i }));
     const teams = teamsOf({ A: ['a1', 'a2'], B: ['b1', 'b2'] });
