@@ -59,7 +59,8 @@ user action
   → later: SyncService drains local_mutations → SyncTransport → Supabase
 ```
 
-`ScoreRepository.recordScore` is the reference implementation (no UI calls it yet). It is covered by
+`ScoreRepository.recordScore` is the reference implementation. The Live Score screen calls it through `useScoreEntry`, which runs
+changes one at a time and takes everything it shows from the pure view model in `domains/scoring/entry.ts`. It is covered by
 `tests/writeFlow.test.ts`, including rollback when the queue write fails and the full
 write → load context → recalculate loop.
 
@@ -132,7 +133,7 @@ GameModule<TConfig, TState, TResult> {
 - `(tabs)`: Home / Play / Groups / Me. `round/[roundId]`: Score / Games / GPS / Round (replaces the main tabs, UX_SPEC §4).
 - Without Supabase env vars the app uses an **in-memory dev auth mock** (flagged in the UI in dev builds).
   Apple/Google buttons exist but return a clear "not set up yet" message.
-- Built screens: auth flow, basic profile, Home (mock data), Me, shells for everything else.
+- Built screens: auth flow, basic profile, Home (mock data), Me, Live Score, shells for everything else.
 
 ## 9. Testing
 
@@ -141,6 +142,8 @@ GameModule<TConfig, TState, TResult> {
 | `migrations`         | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints |
 | `mutationQueue`      | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour            |
 | `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation              |
+| `scoreEntry`         | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                   |
+| `scoreScreen`        | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                    |
 | `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                    |
 | `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                           |
 | `permissions`        | capability resolution                                                                                       |

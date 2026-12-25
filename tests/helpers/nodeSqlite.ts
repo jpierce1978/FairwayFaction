@@ -7,11 +7,11 @@ import type {
 } from '@/infrastructure/database/sqlite/types';
 
 /**
- * Test-only SqlDatabase backed by Node's built-in SQLite (in-memory). Exercises the
+ * Test-only SqlDatabase backed by Node's built-in SQLite (in-memory unless given a file). Exercises the
  * same SQL and migrations as the on-device expo-sqlite adapter without a simulator.
  */
-export function createNodeSqliteDatabase(): SqlDatabase {
-  const db = new DatabaseSync(':memory:');
+export function createNodeSqliteDatabase(path = ':memory:'): SqlDatabase {
+  const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON;');
 
   const executor: SqlExecutor = {
