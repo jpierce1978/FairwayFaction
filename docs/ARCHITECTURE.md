@@ -29,6 +29,7 @@ Dependency direction follows DOMAIN_MAP §17: infrastructure wraps domains, neve
 | `src/screens/`                          | Screen composition. Consume contracts/view models; hold no rules.                                                                                         |
 | `src/providers/`                        | React context: `ServicesProvider` (DB + services), `AuthProvider` (session → `AuthStatus`).                                                               |
 | `src/domains/<name>/`                   | `types.ts` (strongly typed models), `validation.ts`, rules. Auth, factions, scheduling, courses, rounds, scoring, games, ledger, statistics, permissions. |
+| `src/domains/statistics/`               | Personal and group statistics, worked out from finished rounds. `StatisticsRepository` reads; nothing is stored (D-45).                                   |
 | `src/games/core/`                       | `GameModule`, `RoundContext`, validation types, `GameRegistry`, `calculateGames`.                                                                         |
 | `src/games/<key>/`                      | Production games: `stroke-play`, `modified-stableford`, `best-ball`. Shared totals/tie logic is in `core/competitions.ts`.                                |
 | `src/games/sample/`                     | The one **sample** module (`sample-low-total`). Dev/test registry only.                                                                                   |
@@ -139,7 +140,7 @@ GameModule<TConfig, TState, TResult> {
 - `(tabs)`: Home / Play / Groups / Me. `round/[roundId]`: Score / Games / GPS / Round (replaces the main tabs, UX_SPEC §4).
 - Without Supabase env vars the app uses an **in-memory dev auth mock** (flagged in the UI in dev builds).
   Apple/Google buttons exist but return a clear "not set up yet" message.
-- Built screens: auth flow, basic profile, Start Round, Play, Home (real active and recent rounds, mock data otherwise), Me, Live Score, Round Check, Results, shells for everything else.
+- Built screens: auth flow, basic profile, Start Round, Play, Home (real active and recent rounds, mock data otherwise), Me, Live Score, Round Check, Results, Statistics, Standings, shells for everything else.
 
 ## 9. Testing
 
@@ -154,6 +155,8 @@ GameModule<TConfig, TState, TResult> {
 | `startRoundFlow`     | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                      |
 | `finishRound`        | Round Check items, results, saving once, rollback, refusing unseen changes, reopening, score lock              |
 | `finishRoundFlow`    | last score → Round Check → Results → Home on real SQLite, fixing a missing score, reopening, failures          |
+| `statistics`         | known-answer averages, wins, head-to-head and standings; part rounds, corrections, who may see which rounds    |
+| `statisticsFlow`     | Statistics, Standings and golfer screens on real SQLite, from Me and Groups, empty and failed states           |
 | `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                       |
 | `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                              |
 | `games`              | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings |

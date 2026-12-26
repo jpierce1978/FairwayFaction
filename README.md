@@ -3,9 +3,9 @@
 _Golf with your crew. Without the chaos._ A mobile app (Expo / React Native / TypeScript) for organizing and playing group golf:
 persistent groups ("Factions"), recurring rounds, fast offline-first score entry, pluggable games, and settlement.
 
-**Status: Milestone 1 (foundation), plus Start Round, offline Live Score entry, scoring engines and Finish Round.** Navigation shell, auth foundation,
+**Status: Milestone 1 (foundation), plus Start Round, offline Live Score entry, scoring engines, Finish Round and statistics.** Navigation shell, auth foundation,
 local SQLite + migrations, Supabase schema + RLS, domain models, permissions, game-module architecture, sync queue, and tests. Games you can
-play: Stroke Play, Modified Stableford and Team Best Ball (gross only). Statistics, more games,
+play: Stroke Play, Modified Stableford and Team Best Ball (gross only). More games,
 GPS, payments and cloud sync are later milestones.
 
 ```bash

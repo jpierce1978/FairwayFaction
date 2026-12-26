@@ -15,6 +15,7 @@ import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/
 import { ProfileRepository } from '@/infrastructure/database/sqlite/repositories/profileRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
+import { StatisticsRepository } from '@/infrastructure/database/sqlite/repositories/statisticsRepository';
 import { createSupabaseClient } from '@/infrastructure/database/supabase/client';
 import {
   freeEntitlementService,
@@ -40,6 +41,7 @@ export interface AppServices {
   courses: CourseRepository;
   rounds: RoundRepository;
   scores: ScoreRepository;
+  statistics: StatisticsRepository;
 }
 
 const connectivity: ConnectivityMonitor = {
@@ -80,5 +82,6 @@ export async function createAppServices(): Promise<AppServices> {
     courses: new CourseRepository(db, mutationQueue, generateId),
     rounds: new RoundRepository(db, mutationQueue, registry, generateId),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),
+    statistics: new StatisticsRepository(db),
   };
 }
