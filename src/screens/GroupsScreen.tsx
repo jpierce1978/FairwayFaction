@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
-import { Card, Screen, StatusPill, Text } from '@/components/ui';
+import { Button, Card, Screen, StatusPill, Text } from '@/components/ui';
 import { useHomeData } from '@/hooks/useHomeData';
 
 export function GroupsScreen() {
@@ -11,6 +11,11 @@ export function GroupsScreen() {
       <Text variant="title" accessibilityRole="header">
         Groups
       </Text>
+      <Card className="gap-2">
+        <Text variant="heading">Golfers you play with</Text>
+        <Text tone="muted">Averages, wins and rounds from your finished rounds.</Text>
+        <Button label="View Standings" onPress={() => router.push('/statistics/standings')} />
+      </Card>
       <StatusPill label="Development data" tone="warning" />
       {viewModel.factions.map((f) => (
         <Pressable

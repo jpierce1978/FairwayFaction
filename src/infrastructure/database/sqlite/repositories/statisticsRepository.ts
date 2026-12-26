@@ -1,0 +1,104 @@
+import type { StatPlayer, StatResult, StatRound } from '@/domains/statistics/types';
+import { asId, type UserId } from '@/types/ids';
+import type { SqlDatabase } from '../types';
+
+/** Finished rounds this person organized or played in, the same ones Home lists. */
+const VISIBLE_ROUNDS = `
+  SELECT r.id FROM rounds r
+  WHERE r.status = 'COMPLETE' AND (r.created_by = ? OR EXISTS (
+    SELECT 1 FROM round_players me WHERE me.round_id = r.id AND me.user_id = ?))`;
+
+/** Read only. SQL counts holes; what the counts mean is decided in domains/statistics. */
+export class StatisticsRepository {
+  constructor(private readonly db: SqlDatabase) {}
+
+  /** Newest first. */
+  async loadRounds(userId: UserId): Promise<StatRound[]> {
+    const params = [userId, userId];
+    const [rounds, players, tallies, results] = await Promise.all([
+      this.db.all<{ id: string; course_name: string; course_holes: number; played_at: string }>(
+        `SELECT r.id, c.name AS course_name, COALESCE(r.started_at, r.completed_at) AS played_at,
+           (SELECT COUNT(*) FROM holes h WHERE h.course_id = c.id) AS course_holes
+         FROM rounds r
+         JOIN courses c ON c.id = r.course_id
+         WHERE r.id IN (${VISIBLE_ROUNDS})
+         ORDER BY played_at DESC, r.rowid DESC`,
+        params,
+      ),
+      this.db.all<{
+        id: string;
+        round_id: string;
+        person_id: string;
+        name: string;
+        team_id: string | null;
+        status: string;
+      }>(
+        `SELECT p.id, p.round_id, COALESCE(p.user_id, p.guest_profile_id) AS person_id,
+           p.display_name_snapshot AS name, p.status,
+           (SELECT m.team_id FROM round_team_members m WHERE m.round_player_id = p.id) AS team_id
+         FROM round_players p
+         WHERE p.round_id IN (${VISIBLE_ROUNDS})
+         ORDER BY p.start_order, p.id`,
+        params,
+      ),
+      this.db.all<{ round_player_id: string; par: number; strokes: number; count: number }>(
+        `SELECT s.round_player_id, h.par, s.gross_score AS strokes, COUNT(*) AS count
+         FROM score_events s
+         JOIN rounds r ON r.id = s.round_id
+         JOIN holes h ON h.id = s.hole_id AND h.course_id = r.course_id
+         WHERE s.round_id IN (${VISIBLE_ROUNDS})
+         GROUP BY s.round_player_id, h.par, s.gross_score`,
+        params,
+      ),
+      this.db.all<{
+        round_id: string;
+        game_key: string;
+        winner_type: StatResult['winnerType'];
+        winner_id: string;
+      }>(
+        `SELECT i.round_id, i.game_definition_key AS game_key, g.winner_type, g.winner_id
+         FROM game_results g
+         JOIN game_instances i ON i.id = g.game_instance_id
+         WHERE i.round_id IN (${VISIBLE_ROUNDS})
+         ORDER BY g.rowid`,
+        params,
+      ),
+    ]);
+
+    const byRound = new Map<string, StatRound>(
+      rounds.map((r) => [
+        r.id,
+        {
+          id: asId<'RoundId'>(r.id),
+          courseName: r.course_name,
+          courseHoles: r.course_holes,
+          playedAt: r.played_at,
+          players: [],
+          results: [],
+        },
+      ]),
+    );
+    const byPlayer = new Map<string, StatPlayer>();
+    for (const p of players) {
+      const player: StatPlayer = {
+        roundPlayerId: p.id,
+        personId: p.person_id,
+        name: p.name,
+        teamId: p.team_id,
+        withdrawn: p.status === 'WITHDRAWN',
+        holes: [],
+      };
+      byPlayer.set(p.id, player);
+      byRound.get(p.round_id)?.players.push(player);
+    }
+    for (const { round_player_id, ...tally } of tallies)
+      byPlayer.get(round_player_id)?.holes.push(tally);
+    for (const r of results)
+      byRound.get(r.round_id)?.results.push({
+        gameKey: r.game_key,
+        winnerType: r.winner_type,
+        winnerId: r.winner_id,
+      });
+    return [...byRound.values()];
+  }
+}

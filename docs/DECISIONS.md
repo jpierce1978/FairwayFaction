@@ -202,3 +202,27 @@ They never sync (D-30), and must not appear in history or statistics.
 
 **D-44 · A part round never shows a total on Home, and is listed after full cards in Results.**
 Totals over different numbers of holes do not compare. Home lists the five latest finished rounds; a full Round History screen comes later.
+
+## Statistics
+
+**D-45 · Statistics are worked out on the phone from finished rounds, each time a screen opens; nothing is stored.**
+DOMAIN_MAP §18 allows one source of truth for scores. A reopened or corrected round is therefore right at once. Strokes are read once per
+round, so several games on one round never count them twice. The rounds are the ones Home lists: finished, and organized or played by this
+golfer. Wins come from `game_results` (D-41).
+
+**D-46 · Averages, best rounds and head-to-head use full cards only, and 9 and 18 holes are never mixed.**
+Totals over different holes do not compare (D-44). Scores by hole and average by par use every hole with a score, so a round stopped by
+rain still counts there. A golfer played a round when they have at least one score in it. Everything is gross until net scoring exists.
+
+**D-47 · Standings cover everyone in this golfer's finished rounds, ranked by average, wins or rounds as they choose.**
+Persistent groups are not built, so there is no group to filter by yet. UX_SPEC §35 asks for no single universal leaderboard. Averages are
+ranked to par, because courses differ, and golfers whose shown averages match share a place. There is no minimum number of rounds; the
+count is shown beside each average.
+
+**D-48 · Wins are shown out of decided competitions.**
+Front, back and overall each count, as they do in Results. A tie or an undecided game has no winner, so it is left out of both numbers.
+Someone who withdrew is not counted as losing on their own, but shares their team's result.
+
+**D-49 · Golfers are recognised by account or guest id, never by name.**
+Two people may share a name, so merging on names would mix their history. Joining a guest's history to the account they later create needs
+its own confirmed step, which is not built.

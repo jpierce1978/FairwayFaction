@@ -46,6 +46,18 @@ function RootNavigator() {
           name="round-results/[roundId]"
           options={{ headerShown: true, title: 'Results' }}
         />
+        <Stack.Screen
+          name="statistics/index"
+          options={{ headerShown: true, title: 'Statistics' }}
+        />
+        <Stack.Screen
+          name="statistics/standings"
+          options={{ headerShown: true, title: 'Standings' }}
+        />
+        <Stack.Screen
+          name="statistics/[personId]"
+          options={{ headerShown: true, title: 'Golfer' }}
+        />
       </Stack.Protected>
     </Stack>
   );
