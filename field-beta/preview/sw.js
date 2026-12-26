@@ -1,4 +1,4 @@
-const CACHE = 'fairway-field-beta-v1';
+const CACHE = 'fairway-field-beta-v2-scramble';
 const FILES = ['./','./index.html','./styles.css','./app.js','./model.js','./engine/src/games/core/completion.js','./engine/src/games/core/competitions.js','./engine/src/games/core/individual.js','./engine/src/games/best-ball/index.js','./engine/src/games/stroke-play/index.js','./engine/src/games/modified-stableford/index.js','./engine/src/types/validation.js','./engine/src/games/catalog/gameGuides.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));

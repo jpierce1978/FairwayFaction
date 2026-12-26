@@ -34,3 +34,42 @@ const solo=createRound({course:'Solo',pars:SURREY.slice(0,9),players:assignTeams
 assert.equal(missing(solo).length,9);
 assert.throws(()=>createRound({course:'Invalid',pars:SURREY,players:assignTeams(['A','B'],2),games:['stroke','saturday']}));
 console.log('All field-beta model checks passed');
+
+// Scramble stores one score per team, not per golfer.
+const {isScramble,scoreEntrants,scrambleTeamCount,validateScrambleTeams}=await import('./preview/model.js');
+for (const size of [2,3,4,5]) {
+  const golfers=Array.from({length:20*size},(_,i)=>'Golfer '+(i+1));
+  assert.equal(scrambleTeamCount(golfers.length,size),20);
+  let round=createRound({course:'Scramble test',pars:SURREY,players:assignTeams(golfers,20),games:[],format:'scramble'});
+  assert(isScramble(round));
+  assert.equal(round.players.length,20*size);
+  assert.equal(scoreEntrants(round).length,20);
+  assert.equal(Object.keys(round.scores).length,20);
+  assert.equal(missing(round).length,360);
+  assert.throws(()=>updateScore(round,round.players[0].id,0,4));
+  for(let hole=0;hole<18;hole++)for(const team of scoreEntrants(round))round=updateScore(round,team.id,hole,SURREY[hole]+(team.team===1?-1:team.team===20?1:0));
+  assert.equal(missing(round).length,0);
+  const result=calculate(round)[0];
+  assert.equal(result.key,'scramble');
+  assert.equal(result.state.competitions[0].winnerId,'scramble-team-1');
+  assert.equal(result.state.competitions[0].standings[0].total,53);
+  const csv=scoreCsv(round);
+  assert(csv.includes('Golfer 1; Golfer 2'));
+  assert.equal(csv.split('\r\n').length,22);
+  const closed=finish(round);
+  validateState({...EMPTY_STATE(),history:[closed]});
+  assert.throws(()=>updateScore(closed,'scramble-team-1',0,5));
+}
+for(let n=2;n<=100;n++)for(const size of [2,3,4,5]){
+  const count=scrambleTeamCount(n,size), names=Array.from({length:n},(_,i)=>'G'+i);
+  assert(count<=20);
+  validateScrambleTeams(assignTeams(names,count));
+}
+assert.throws(()=>createRound({course:'Invalid',pars:SURREY,players:assignTeams(['A','B','C'],2),games:[],format:'scramble'}));
+assert.throws(()=>createRound({course:'Invalid',pars:SURREY,players:assignTeams(['A','B','C','D','E','F'],1),games:[],format:'scramble'}));
+let teams=createRound({course:'Tie test',pars:SURREY.slice(0,9),players:assignTeams(['A','B','C','D'],2),games:[],format:'scramble'});
+for(let h=0;h<9;h++)for(const team of scoreEntrants(teams))teams=updateScore(teams,team.id,h,teams.pars[h]);
+assert.equal(calculate(teams)[0].state.competitions[0].unresolvedTie.length,2);
+assert.equal(calculate(teams)[0].state.competitions[0].winnerId,null);
+assert.equal(validateState({...EMPTY_STATE(),history:[finish(teams)]}).history.length,1);
+console.log('Scramble model checks passed: 2–5 players, 20 teams, 100 golfers, 396 balancing cases, one team score, exports, missing scores and ties.');

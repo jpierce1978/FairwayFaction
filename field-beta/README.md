@@ -25,3 +25,11 @@ The catalog is pinned separately to PR #3's commit and the generated scoring-eng
 - Browser mobile/airplane-mode automation not run because local Chromium binary was unavailable; native iOS acceptance pending. Full Expo npm checks and Prettier not run in this environment. Existing CI still applies; hold this draft until review.
 
 No deploy tokens or share links belong in this public repository.
+
+## Scramble update
+
+- Separate true gross team scramble format; one stored score per team per hole.
+- Supports 2–5 golfers per team, 1–20 teams, maximum 100 named golfers. Target team size and optional count produce even teams within limits, with manual reassignment. Empty or undersized selected teams block round creation.
+- Uses the same tested gross stroke scoring engine against team entrants; ties remain unresolved without an agreed tiebreak. Scramble scores never enter individual golfer averages.
+- Added exhaustive balancing coverage for 2–100 golfers and all four target sizes, full 20-team 18-hole scoring fixtures for each team size, CSV/team membership and ties. Hosted staging smoke-tested with 20 five-person teams (100 synthetic golfers, 360 score slots), team filtering, actual save, undo, refresh and live leaderboard. The original individual model assertions still pass.
+- Updated protected staging deployment is a different browser origin. Existing beta rounds remain in the first deployment; use JSON backup/restore to move them. No public production changes.
