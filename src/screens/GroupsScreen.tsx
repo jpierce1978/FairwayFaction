@@ -16,7 +16,7 @@ export function GroupsScreen() {
         <Text tone="muted">Averages, wins and rounds from your finished rounds.</Text>
         <Button label="View Standings" onPress={() => router.push('/statistics/standings')} />
       </Card>
-      <StatusPill label="Development data" tone="warning" />
+      {__DEV__ ? <StatusPill label="Development data" tone="warning" /> : null}
       {viewModel.factions.map((f) => (
         <Pressable
           key={f.id}

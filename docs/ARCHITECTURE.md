@@ -173,4 +173,4 @@ GameModule<TConfig, TState, TResult> {
 - The Supabase RLS suite runs on PGlite with `auth.users`/`auth.uid()`/roles stubbed; it is strong evidence, not a substitute for
   `supabase db reset` against the real stack.
 - No cloud transport, no pull sync, no real-time, no in-round Games standings, no settlement, no GPS, no payments/RevenueCat/GHIN/push.
-- Web is intentionally unsupported (expo-sqlite web is experimental).
+- Web exists only for a single-phone browser beta (DECISIONS D-50); expo-sqlite is not used there.

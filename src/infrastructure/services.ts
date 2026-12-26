@@ -6,6 +6,7 @@ import { createSupabaseAuthService } from '@/infrastructure/auth/supabaseAuthSer
 import { readConfig, isSupabaseConfigured } from '@/infrastructure/config';
 import { openExpoDatabase } from '@/infrastructure/database/sqlite/expoAdapter';
 import {
+  devSessionMemory,
   getOrCreateDeviceId,
   getOrCreateDevUserId,
 } from '@/infrastructure/database/sqlite/deviceId';
@@ -59,7 +60,11 @@ export async function createAppServices(): Promise<AppServices> {
   const config = readConfig();
   const auth = isSupabaseConfigured(config)
     ? createSupabaseAuthService(createSupabaseClient(config))
-    : createDevAuthService((email) => getOrCreateDevUserId(db, email, generateId));
+    : createDevAuthService(
+        (email) => getOrCreateDevUserId(db, email, generateId),
+        undefined,
+        devSessionMemory(db),
+      );
 
   const registry = __DEV__ ? createDevelopmentRegistry() : createProductionRegistry();
   const mutationQueue = new MutationQueue({ deviceId, generateId });

@@ -15,7 +15,7 @@ npx expo start               # then press i (iOS) or a (Android), or scan the QR
 ```
 
 With no `EXPO_PUBLIC_SUPABASE_*` values the app runs against an **in-memory mock auth service**: any valid email
-(+ 8-char password) creates an account for that session. Sessions do not persist across launches; create the account again with the same email to
+(+ 8-char password) creates an account for that session. The session is remembered until you sign out; then create the account again with the same email to
 get its rounds back. The Home screen shows
 **development mock data** and a dev panel (simulate an active round, open the round shell).
 
