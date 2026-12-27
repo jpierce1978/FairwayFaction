@@ -1,18 +1,20 @@
 export const VALID = {
-    valid: true
+  valid: true,
 };
 export function invalid(...issues) {
-    return {
-        valid: false,
-        issues
-    };
+  return {
+    valid: false,
+    issues,
+  };
 }
 export function fromIssues(issues) {
-    return issues.length === 0 ? VALID : {
+  return issues.length === 0
+    ? VALID
+    : {
         valid: false,
-        issues
-    };
+        issues,
+      };
 }
 export function mergeValidation(...results) {
-    return fromIssues(results.flatMap((r)=>r.valid ? [] : r.issues));
+  return fromIssues(results.flatMap((r) => (r.valid ? [] : r.issues)));
 }

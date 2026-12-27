@@ -15,10 +15,14 @@ const files = [
   'src/games/catalog/gameGuides.ts',
 ];
 for (const path of files) {
-  const source = path.endsWith('catalog/gameGuides.ts') ? fileURLToPath(new URL('./catalog/gameGuides.ts', import.meta.url)) : join(upstream, path);
+  const source = path.endsWith('catalog/gameGuides.ts')
+    ? fileURLToPath(new URL('./catalog/gameGuides.ts', import.meta.url))
+    : join(upstream, path);
   let js = stripTypeScriptTypes(readFileSync(source, 'utf8'), { mode: 'transform' });
   js = js.replace(/(from\s+['"])(@\/[^'"]+|\.[^'"]+)(['"])/g, (_, prefix, spec, suffix) => {
-    const absolute = spec.startsWith('@/') ? join(upstream, 'src', spec.slice(2)) : resolve(upstream, dirname(path), spec);
+    const absolute = spec.startsWith('@/')
+      ? join(upstream, 'src', spec.slice(2))
+      : resolve(upstream, dirname(path), spec);
     let rel = relative(resolve(upstream, dirname(path)), absolute).replaceAll('\\', '/');
     if (!rel.startsWith('.')) rel = './' + rel;
     return prefix + rel + '.js' + suffix;

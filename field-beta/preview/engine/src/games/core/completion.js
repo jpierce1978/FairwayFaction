@@ -1,13 +1,15 @@
 export const COMPLETE = {
-    complete: true
+  complete: true,
 };
 export function incomplete(issues, unresolvedTies) {
-    return unresolvedTies ? {
+  return unresolvedTies
+    ? {
         complete: false,
         issues,
-        unresolvedTies
-    } : {
+        unresolvedTies,
+      }
+    : {
         complete: false,
-        issues
-    };
+        issues,
+      };
 }
