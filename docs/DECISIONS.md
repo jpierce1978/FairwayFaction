@@ -98,9 +98,14 @@ CSS variables (`global.css`, light/dark via `prefers-color-scheme`), TS tokens (
 **D-21 · No git repository was initialized.**
 The workspace was not a repo and Milestone 1 did not request one. `.gitignore` is in place; run `git init` when ready.
 
-## Milestone 2B
+## Milestone 2A
 
-D-22 is used by the Games Library branch.
+**D-22 · Game guides are content, separate from game modules; Four-Ball and Team Best Ball are separate guides.**
+`src/games/catalog` holds offline rules text only, and a guide never implies that a scoring module exists. Official Four-Ball
+(Rule 23: two partners, one score counts) has its own `four-ball` guide. The configurable best-N house format keeps the
+`best-ball` id and is titled "Team Best Ball / Two Low Balls".
+
+## Milestone 2B
 
 **D-23 · Totals games name a winner only when everyone has finished; missing scores are never zero.**
 Applies to `stroke-play`, `modified-stableford` and `best-ball`. Before that, standings and the summary show who leads, ranked by
@@ -226,3 +231,16 @@ Someone who withdrew is not counted as losing on their own, but shares their tea
 **D-49 · Golfers are recognised by account or guest id, never by name.**
 Two people may share a name, so merging on names would mix their history. Joining a guest's history to the account they later create needs
 its own confirmed step, which is not built.
+
+## Browser beta
+
+**D-50 · A browser build exists for field tests only. It changes D-17 for that purpose.**
+`browserAdapter.ts` runs SQLite in memory (sql.js) and stores the whole file in IndexedDB after every change. A write resolves only once
+the file is stored, and is undone if it could not be. Only one tab may be open, because two would overwrite each other. Clearing browser
+data, or the browser doing so itself, deletes the scores, so it is not for records that matter. `scripts/bundle-web-beta.mjs` packs the
+export into one file: an open page keeps working without a signal, but opening it again needs one. Phones keep using expo-sqlite.
+
+**D-51 · The development sign-in is remembered on the device until sign-out.**
+Closing the app mid-round must not lock a golfer out of their scorecard. The session is stored, never the password. This extends D-38.
+
+**D-52 · Made-up groups and tee times appear in development builds only.**
