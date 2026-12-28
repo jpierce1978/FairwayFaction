@@ -26,13 +26,10 @@ const routes = {
   'round/[roundId]/round': RoundRoute,
 };
 
-/**
- * expo-router's helper predates RNTL v14's async render: the returned promise carries the
- * pathname helpers (used by toHavePathname) while the awaited value carries the queries.
- */
+/** The rendered result carries both the queries and the pathname helpers. */
 async function open(initialUrl: string) {
-  const nav = renderRouter(routes, { initialUrl });
-  return { nav, view: await nav };
+  const view = await renderRouter(routes, { initialUrl });
+  return { nav: view, view };
 }
 
 describe('navigation shell', () => {
