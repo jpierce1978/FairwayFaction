@@ -1,4 +1,4 @@
-const CACHE = 'fairway-field-beta-v2-scramble';
+const CACHE = 'fairway-field-beta-v3-moore';
 const FILES = [
   './',
   './index.html',
