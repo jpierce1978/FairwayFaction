@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   SURREY,
+  MOORE,
+  MOORE_NAME,
   assignTeams,
   createRound,
   calculate,
@@ -155,3 +157,20 @@ assert.equal(validateState({ ...EMPTY_STATE(), history: [finish(teams)] }).histo
 console.log(
   'Scramble model checks passed: 2–5 players, 20 teams, 100 golfers, 396 balancing cases, one team score, exports, missing scores and ties.',
 );
+
+// Official Moore course tour — both nines are par 36.
+assert.deepEqual(MOORE, [5, 3, 4, 3, 4, 4, 4, 5, 4, 5, 4, 3, 4, 3, 4, 5, 4, 4]);
+assert.equal(MOORE.slice(0, 9).reduce((a, b) => a + b, 0), 36);
+assert.equal(MOORE.slice(9).reduce((a, b) => a + b, 0), 36);
+let moore = createRound({
+  course: MOORE_NAME,
+  pars: MOORE,
+  players: assignTeams(['A', 'B'], 1),
+  games: ['stroke', 'stableford'],
+});
+for (let h = 0; h < 18; h++) {
+  for (const player of moore.players) moore = updateScore(moore, player.id, h, MOORE[h]);
+}
+assert.equal(calculate(moore)[0].state.competitions[0].standings[0].total, 72);
+assert.equal(finish(moore).course, MOORE_NAME);
+console.log('Moore scorecard, 36/36 nines, 72-stroke round and finalization passed.');
