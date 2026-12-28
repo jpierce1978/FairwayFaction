@@ -1,5 +1,7 @@
 import {
   SURREY,
+  MOORE,
+  MOORE_NAME,
   GAME_LABELS,
   EMPTY_STATE,
   STORAGE_KEY,
@@ -174,7 +176,12 @@ function setupPage() {
   const course = card(
     '<h2>Course</h2><label for="preset">Course preset</label><select id="preset">' +
       option('surrey', 'Surrey Hills · par 71', s.course === 'Surrey Hills Golf Club') +
-      option('custom', 'Custom course', s.course !== 'Surrey Hills Golf Club') +
+      option('moore', 'Moore Golf & Athletic Club · par 72', s.course === MOORE_NAME) +
+      option(
+        'custom',
+        'Custom course',
+        s.course !== 'Surrey Hills Golf Club' && s.course !== MOORE_NAME,
+      ) +
       '</select><label for="course">Course name</label><input id="course" maxlength="100" value="' +
       esc(s.course) +
       '"><label for="holes">Holes</label><select id="holes">' +
@@ -195,7 +202,7 @@ function setupPage() {
             '</select></label>',
         )
         .join('') +
-      '</div><p class="muted">Check against your printed scorecard. Surrey preset: <a href="https://thegrint.com/golf-courses/us/oklahoma/the-golf-club-at-surrey-hills/surrey-hills" target="_blank" rel="noopener">TheGrint scorecard</a>.</p></details>',
+      '</div><p class="muted">Check against your printed scorecard. Surrey preset: <a href="https://thegrint.com/golf-courses/us/oklahoma/the-golf-club-at-surrey-hills/surrey-hills" target="_blank" rel="noopener">TheGrint scorecard</a>. Moore preset: <a href="https://www.mooregolfac.com/golf" target="_blank" rel="noopener">official course tour</a>.</p></details>',
   );
   const controls = scramble
     ? '<label for="size">Target players per team</label><select id="size">' +
@@ -884,6 +891,9 @@ app.addEventListener('change', async (e) => {
       if (el.value === 'surrey') {
         setup.course = 'Surrey Hills Golf Club';
         setup.pars = SURREY.slice(0, setup.pars.length);
+      } else if (el.value === 'moore') {
+        setup.course = MOORE_NAME;
+        setup.pars = MOORE.slice(0, setup.pars.length);
       } else {
         setup.course = '';
         setup.pars = Array(setup.pars.length).fill(4);
@@ -895,7 +905,9 @@ app.addEventListener('change', async (e) => {
       setupFields();
       setup.pars = Array.from(
         { length: n },
-        (_, i) => setup.pars[i] ?? (setup.course === 'Surrey Hills Golf Club' ? SURREY[i] : 4),
+        (_, i) =>
+          setup.pars[i] ??
+          (setup.course === 'Surrey Hills Golf Club' ? SURREY[i] : setup.course === MOORE_NAME ? MOORE[i] : 4),
       );
       render();
     }
