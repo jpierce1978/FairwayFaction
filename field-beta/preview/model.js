@@ -15,6 +15,9 @@ import {
 } from './engine/src/games/best-ball/index.js';
 
 export const SURREY = [4, 3, 5, 4, 5, 3, 4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 4, 5];
+// Official club course tour: https://www.mooregolfac.com/golf
+export const MOORE = [5, 3, 4, 3, 4, 4, 4, 5, 4, 5, 4, 3, 4, 3, 4, 5, 4, 4];
+export const MOORE_NAME = 'Moore Golf & Athletic Club';
 export const GAME_LABELS = {
   stroke: 'Stroke Play',
   stableford: 'Modified Stableford',
