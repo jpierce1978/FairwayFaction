@@ -1,0 +1,14 @@
+# Fairway Faction GPS pilot data (provisional)
+Derived database licensed ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap contributors (https://www.openstreetmap.org/copyright), via Zomma Golf (https://zommagolf.com/data-sources). The separately downloadable targets.mjs is the complete derived target database for this pilot, licensed ODbL 1.0 rather than the app's code license.
+Source snapshots read December 28, 2026; source metadata traced_at 2026-11-16:
+* https://zommagolf.com/courses/ok/surrey-hills-country-club/geo.json (164 features)
+* https://zommagolf.com/courses/ok/moore-golf-club/geo.json (215 features)
+
+Method: match by hole number exactly one green polygon, hole playing line and mapped reference point. Convert polygon coordinates to local meter plane using cos(latitude). Compute polygon area centroid. Intersect the line through the centroid in the direction of the final segment of the playing line with polygon edges. Use nearest intersection on either side as fixed approach-relative front/back; round to six decimal places. Positions do not represent actual changing daily flag location. No elevation or slope compensation. All 36 green records were identified as OSM-sourced; source verified fields false. No inferred outlines used for targets. Every mapped reference point inside corresponding polygon; every playing-line endpoint matches reference point. Center offset from reference 0.1–5.4 m; approach-axis depth 13.5–38.8 m. No missing, duplicate-number or degenerate targets.
+
+Structural checks are not independent geographic verification or a true accuracy estimate. All targets are **provisional**, pending real course/scorecard and device testing. Front/back are fixed relative to designed approach, not closest/farthest points from arbitrary player position. Never portray as surveyed or current flag distances. The raw provider GeoJSON remains available through the above links.
+
+## Test the rangefinder
+Serve this directory on an HTTPS preview (or localhost for development). Open index.html; select the pilot course and hole, then enable GPS. Browser location is opt-in and remains in memory only. Stale or low-accuracy fixes and locations more than 3 km from the selected course's nearest green suppress numbers. Recheck after each shot. Use a real phone on the course to validate permissions, updates, reported accuracy and distance discrepancies. A separate page is intentional so the existing scoring beta remains untouched.
+`node test.mjs` validates all 36 sets. `node test-ui.mjs` exercises UI event handlers with simulated location and DOM. `python test_browser.py` is a mobile Chromium integration test from the repository root, not run successfully here because Chromium's executable is missing; actual browser and iPhone/field testing pending. gps.mjs is a type-stripped derivative of src/domains/courses/gps.ts from the GPS foundation branch.
