@@ -33,3 +33,7 @@ No deploy tokens or share links belong in this public repository.
 - Uses the same tested gross stroke scoring engine against team entrants; ties remain unresolved without an agreed tiebreak. Scramble scores never enter individual golfer averages.
 - Added exhaustive balancing coverage for 2–100 golfers and all four target sizes, full 20-team 18-hole scoring fixtures for each team size, CSV/team membership and ties. Hosted staging smoke-tested with 20 five-person teams (100 synthetic golfers, 360 score slots), team filtering, actual save, undo, refresh and live leaderboard. The original individual model assertions still pass.
 - Updated protected staging deployment is a different browser origin. Existing beta rounds remain in the first deployment; use JSON backup/restore to move them. No public production changes.
+
+## Moore course preset (Dec 28)
+
+- Added Moore Golf & Athletic Club, 18 holes, par 72 (36/36), directly from the [club’s official course tour](https://www.mooregolfac.com/golf). Front-nine and full-round selection use official hole pars. No tee-specific yardage, rating, handicap or GPS data used by this score-only beta. Verify with the printed card. Existing Surrey and custom presets remain available.
