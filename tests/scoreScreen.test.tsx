@@ -14,7 +14,16 @@ import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/a
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
 import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
-import { DEVICE, ROUND, migratedDb, seedRound, sequentialIds } from './helpers/fixtures';
+import {
+  DEVICE,
+  HOLE_1,
+  PLAYER_JP,
+  ROUND,
+  USER,
+  migratedDb,
+  seedRound,
+  sequentialIds,
+} from './helpers/fixtures';
 
 let mockServices: unknown;
 let mockNetwork: object = {};
@@ -78,12 +87,12 @@ describe('Live Score screen', () => {
 
   it('keeps quick taps in order while a save is still running, and undoes them one at a time', async () => {
     const { scores } = useDatabase(db);
-    const record = scores.recordScore.bind(scores);
+    const record = scores.recordScoreIn.bind(scores);
     let release = () => {};
     const slow = new Promise<void>((resolve) => (release = resolve));
-    jest.spyOn(scores, 'recordScore').mockImplementationOnce(async (input) => {
+    jest.spyOn(scores, 'recordScoreIn').mockImplementationOnce(async (tx, input) => {
       await slow;
-      return record(input);
+      return record(tx, input);
     });
 
     const { view } = await open();
@@ -157,6 +166,36 @@ describe('Live Score screen', () => {
     await press(view, 'JP, 4, Par');
     await view.findByText('JP: 4 on hole 1');
     expect(view.queryByText(/wasn't saved/)).toBeNull();
+  });
+
+  it('checks who may score again when a tap is saved', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    // Someone else became the organizer after this screen loaded.
+    await db.run("UPDATE rounds SET created_by = 'someone-else' WHERE id = ?", [ROUND]);
+    await press(view, 'Paul, 4, Par');
+    expect(await view.findByText(/Paul's 4 on hole 1 wasn't saved/)).toBeTruthy();
+    await press(view, 'JP, 4, Par');
+    expect(await view.findByText('JP: 4 on hole 1')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([{ p: 'p-jp', h: 'h1', g: 4 }]);
+  });
+
+  it('never overwrites a score that changed somewhere else, and shows it', async () => {
+    const { scores } = useDatabase(db);
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await scores.recordScore({
+      roundId: ROUND,
+      roundPlayerId: PLAYER_JP,
+      holeId: HOLE_1,
+      grossScore: 6,
+      updatedBy: USER,
+    });
+    await press(view, 'JP, 4, Par');
+    expect(await view.findByText(/changed somewhere else first/)).toBeTruthy();
+    expect(button(view, 'JP, 6, Double bogey')).toBeSelected();
+    await press(view, 'JP, 4, Par');
+    expect(await view.findByText('JP: 4 on hole 1')).toBeTruthy();
   });
 
   it('updates the game strip after each score and opens Games from it', async () => {
