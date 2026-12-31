@@ -1,3 +1,10 @@
+import { AWARD_KINDS } from '@/domains/scoring/awards';
+import { buildRoundCheck, openMessages } from '@/domains/rounds/finish';
+import { calculateGames } from '@/games';
+import {
+  loadGameInstances,
+  loadRoundContext,
+} from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
 import type { CourseDetails } from '@/domains/courses/setup';
 import {
   buildRound,
@@ -10,6 +17,7 @@ import {
   teamsOf,
   toggleGame,
   togglePlayer,
+  type NewRound,
   type RoundSetup,
 } from '@/domains/rounds/setup';
 import { createProductionRegistry } from '@/games';
@@ -160,4 +168,65 @@ export function asPaper(c: CompetitionState): PaperResult {
     lastHoles: c.wonOnLastHoles,
     tied: c.unresolvedTie.map(nameOf).sort(),
   };
+}
+
+export const idOf = (round: NewRound, name: string) =>
+  round.context.players.find((p) => p.displayNameSnapshot === name)!.id;
+
+/** Enters a whole paper round through the app's own saving code, hole by hole. */
+export async function enter(phone: Phone, round: NewRound, paper: PaperRound, putts?: Random) {
+  const { holes, players } = round.context;
+  const roundId = round.context.round.id;
+  for (const [i, hole] of holes.entries()) {
+    for (const [name, card] of Object.entries(paper.cards)) {
+      const grossScore = card[i]!;
+      if (grossScore === null) continue;
+      await phone.scores.recordScore({
+        roundId,
+        roundPlayerId: idOf(round, name),
+        holeId: hole.id,
+        grossScore,
+        ...(putts ? { putts: putts.below(grossScore) } : {}),
+        updatedBy: USER,
+      });
+    }
+    for (const [g, names] of paper.groups.entries())
+      for (const kind of AWARD_KINDS) {
+        const name = paper.awards[g]?.[i]?.[kind];
+        if (name === undefined) continue;
+        await phone.awards.recordAward({
+          roundId,
+          holeId: hole.id,
+          kind,
+          scoringGroupId: players.find((p) => p.displayNameSnapshot === names[0])!.scoringGroupId,
+          roundPlayerId: name === null ? null : idOf(round, name),
+          updatedBy: USER,
+        });
+      }
+  }
+}
+
+export async function readBack(phone: Phone, round: NewRound) {
+  const roundId = round.context.round.id;
+  const context = (await loadRoundContext(phone.db, roundId))!;
+  const instances = await loadGameInstances(phone.db, roundId);
+  return { roundId, context, instances };
+}
+
+export async function finish(phone: Phone, round: NewRound) {
+  const { roundId, context, instances } = await readBack(phone, round);
+  const check = buildRoundCheck(registry, context, instances);
+  await phone.rounds.finishRound(roundId, USER, openMessages(check));
+  return check;
+}
+
+export async function appResults(phone: Phone, round: NewRound) {
+  const { context, instances } = await readBack(phone, round);
+  return Object.fromEntries(
+    calculateGames(registry, context, instances).map((outcome, i) => {
+      expect(outcome.status).toBe('OK');
+      const { competitions } = outcome.state as { competitions: CompetitionState[] };
+      return [instances[i]!.gameDefinitionKey, competitions.map(asPaper)];
+    }),
+  );
 }
