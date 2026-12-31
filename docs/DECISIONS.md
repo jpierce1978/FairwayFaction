@@ -242,3 +242,35 @@ Closing the app mid-round must not lock a golfer out of their scorecard. The ses
 The App Store's Expo Go runs only the current SDK, so staying on 57 blocked free testing on an iPhone. Versions come from Expo's
 SDK 58 list. `@react-native/jest-preset` is now a direct dev dependency because `jest-expo` 58 requires it as a peer. Expect the
 same step for each new SDK while testing relies on Expo Go; SDK 59 is due in early January 2027.
+
+## Side games and putts
+
+**D-61 · Bingo, Bango and Bongo are facts of the round, saved in their own table.**
+`hole_awards` holds who was first on the green, closest once everyone is on, and first in, one row per award for each group on a hole.
+They cannot live on a score: they are often known before anyone has one, clearing a score must not erase them, and "nobody" has no player.
+No row means not picked yet, which is never the same as nobody. Local migration 2 adds the table and changes nothing else. An older version
+of the app refuses a database that has it (D-06), so a phone that has run this version cannot go back to an earlier branch without clearing
+the app's data. **Not done:** the matching Supabase table and its row-level security. Cloud sync does not exist yet, and security policy needs
+the owner's approval; until then the changes wait in the queue like every other one (D-29).
+
+**D-62 · A game module says what it needs picked; the score screen only asks.**
+`GameModule.awards` lists the prompts in the game's own words, so another game that needs hole events adds no screen code. Every game in the
+round reads the same scores and awards, so Stroke Play and Bingo Bango Bongo run together from one entry.
+
+**D-63 · Bingo Bango Bongo rules.**
+Three points on every hole, one per award, and most points wins. Each group playing together is its own game, because first on the green means
+nothing between foursomes; a group needs at least two players. An award may go to nobody. Points show as they are picked, but a winner is
+named only when every award on every hole is settled (D-23), and a tie is reported (D-10). Strokes are not needed. The one variant doubles a
+hole where one golfer wins all three. The game does not check who was away or whether an order of play was kept.
+
+**D-64 · Missing points never block scoring or finishing.**
+The hole says "Points still to pick", and Round Check names the holes and leads to the first one. Finishing anyway leaves the game with no
+winner and does not touch the other games.
+
+**D-65 · Putts are off until asked for, then "Just me" or "Everyone", remembered on this phone.**
+UX_SPEC §24 disables advanced stats by default. Putts are picked under a recorded score and never needed to save it. They must be fewer than
+the score, so lowering a score below its putts removes them. `recordScore` now tells a stat left out (kept) from `null` (removed); before,
+undo could not take a stat away.
+
+**D-66 · Putting statistics use only the holes where putts were entered.**
+Putts per 18 holes needs a full 18-hole card with putts on every hole (D-46). The other numbers say how many holes they come from.

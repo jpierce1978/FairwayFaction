@@ -45,6 +45,17 @@ export interface ParAverage {
   averageStrokes: number;
 }
 
+export interface PuttingStats {
+  /** Holes where putts were entered. */
+  holes: number;
+  perHole: number;
+  /** 0 to 1 of those holes. */
+  oneOrFewer: number;
+  threeOrMore: number;
+  /** Average total over full 18-hole cards with putts on every hole. */
+  perRound: number | null;
+}
+
 export interface WinRecord {
   won: number;
   /** Decided competitions this golfer was in. Ties and undecided ones are not counted. */
@@ -67,6 +78,8 @@ export interface PersonStats {
   lengths: LengthStats[];
   scoring: ScoreShare[];
   byPar: ParAverage[];
+  /** Null until putts have been entered on a hole. */
+  putting: PuttingStats | null;
   wins: WinRecord;
   games: (WinRecord & { gameKey: string })[];
 }
@@ -162,15 +175,41 @@ function byParOf(holes: readonly HoleTally[]): ParAverage[] {
   });
 }
 
+function puttingOf(entries: readonly { player: StatPlayer; card: Card }[]): PuttingStats | null {
+  const all = entries.flatMap((e) => e.player.putts);
+  const holes = sum(all, (p) => p.count);
+  if (holes === 0) return null;
+  const share = (includes: (putts: number) => boolean) =>
+    sum(
+      all.filter((p) => includes(p.putts)),
+      (p) => p.count,
+    ) / holes;
+  const totalOf = (putts: StatPlayer['putts']) => sum(putts, (p) => p.putts * p.count);
+  const full = entries.filter(
+    ({ player, card }) =>
+      card.full && card.holesScored === 18 && sum(player.putts, (p) => p.count) === 18,
+  );
+  return {
+    holes,
+    perHole: totalOf(all) / holes,
+    oneOrFewer: share((p) => p <= 1),
+    threeOrMore: share((p) => p >= 3),
+    perRound: full.length > 0 ? mean(full, (e) => totalOf(e.player.putts)) : null,
+  };
+}
+
 /** The decided competitions a golfer was in: their own, or their team's. */
 function gameRecords(rounds: readonly StatRound[], personId: string): PersonStats['games'] {
   const records = new Map<string, WinRecord>();
   for (const round of rounds) {
     const player = playerIn(round, personId);
     if (!player) continue;
-    for (const { gameKey, winnerType, winnerId } of round.results) {
+    for (const { gameKey, winnerType, winnerId, entrantIds } of round.results) {
       // Someone who withdrew is not ranked on their own, but their team plays on.
-      const entered = winnerType === 'TEAM' ? player.teamId !== null : !player.withdrawn;
+      const entered =
+        winnerType === 'TEAM'
+          ? player.teamId !== null
+          : !player.withdrawn && (entrantIds?.includes(player.roundPlayerId) ?? true);
       if (!entered) continue;
       const record = records.get(gameKey) ?? { won: 0, decided: 0 };
       record.decided += 1;
@@ -206,6 +245,7 @@ export function buildPersonStats(
     lengths: [18, 9].flatMap((n) => lengthStats(cards, n)),
     scoring: scoringOf(holes),
     byPar: byParOf(holes),
+    putting: puttingOf(entries),
     wins: { won: sum(games, (g) => g.won), decided: sum(games, (g) => g.decided) },
     games,
   };

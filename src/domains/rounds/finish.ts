@@ -2,9 +2,11 @@ import type { FactionRole } from '@/domains/factions/types';
 import type { GameInstance } from '@/domains/games/types';
 import { can, resolveCapabilities } from '@/domains/permissions';
 import { formatToPar } from '@/domains/scoring/entry';
+import { formatPutts } from '@/domains/scoring/putts';
 import { calculateGames, type GameInstanceOutcome } from '@/games/core/engine';
 import type { GameRegistry } from '@/games/core/registry';
 import type { RoundContext } from '@/games/core/types';
+import { optionForConfiguration, playableGames } from '@/games/options';
 import type { HoleId, RoundPlayerId, UserId } from '@/types/ids';
 import type { Round, RoundPlayer } from './types';
 
@@ -37,6 +39,8 @@ export interface RoundCheckItem {
   state: 'DONE' | 'OPEN' | 'BLOCKED';
   message: string;
   fix: ScoreTarget | null;
+  /** What the golfer goes there to enter. */
+  fixLabel?: string;
 }
 
 export interface RoundCheck {
@@ -136,21 +140,31 @@ const gameName = (registry: GameRegistry, { gameDefinitionKey: key, ...g }: Game
     : 'Game';
 
 /** Why some or all of a game has no winner, in plain words. Empty when everything is decided. */
-function undecided(outcome: GameInstanceOutcome | null): string[] {
-  if (outcome?.status === 'UNAVAILABLE') return ['Needs a newer version of the app. No result.'];
+function undecided(
+  outcome: GameInstanceOutcome | null,
+): { message: string; fix: ScoreTarget | null }[] {
+  const plain = (message: string) => ({ message, fix: null });
+  if (outcome?.status === 'UNAVAILABLE')
+    return [plain('Needs a newer version of the app. No result.')];
   if (outcome?.status !== 'OK' || !outcome.completion)
-    return ["Couldn't be worked out. No result."];
+    return [plain("Couldn't be worked out. No result.")];
   if (outcome.completion.complete) return [];
   const { issues } = outcome.completion;
-  const reasons = issues.some((i) => i.code === 'MISSING_SCORES')
-    ? ['Scores are missing, so not everything has a winner.']
+  const reasons: { message: string; fix: ScoreTarget | null }[] = issues.some(
+    (i) => i.code === 'MISSING_SCORES',
+  )
+    ? [plain('Scores are missing, so not everything has a winner.')]
     : [];
   for (const issue of issues) {
     if (issue.code === 'MISSING_SCORES') continue;
     // The competition is named by the module, e.g. "Front #2 requires a tiebreak."
-    reasons.push(
-      issue.code === 'TIE' ? `${issue.message} It counts as a tie, with no winner.` : issue.message,
-    );
+    reasons.push({
+      message:
+        issue.code === 'TIE'
+          ? `${issue.message} It counts as a tie, with no winner.`
+          : issue.message,
+      fix: issue.fix ?? null,
+    });
   }
   return reasons;
 }
@@ -169,12 +183,13 @@ export function buildRoundCheck(
       if (reasons.length === 0) {
         items.push({ id: instance.id, state: 'DONE', message: `${name} complete`, fix: null });
       }
-      reasons.forEach((reason, i) =>
+      reasons.forEach(({ message, fix }, i) =>
         items.push({
           id: `${instance.id}:${i}`,
           state: 'OPEN',
-          message: `${name}: ${reason}`,
-          fix: null,
+          message: `${name}: ${message}`,
+          fix,
+          fixLabel: 'Pick Points',
         }),
       );
     }
@@ -197,11 +212,15 @@ export interface PlayerResult {
   score: string;
   /** "12 of 18 holes" when the card is not full. */
   note: string | null;
+  /** "31 putts", or null when none were entered. */
+  putts: string | null;
 }
 
 export interface GameResultView {
   id: string;
   name: string;
+  /** The variant being played, e.g. "Two best balls, added together". Null when unknown. */
+  rules: string | null;
   headline: string;
   lines: string[];
   notes: string[];
@@ -226,15 +245,53 @@ function playerResults(context: RoundContext): PlayerResult[] {
       );
       const gross = scores.reduce((sum, s) => sum + s.grossScore, 0);
       const toPar = scores.reduce((sum, s) => sum + s.grossScore - pars.get(s.holeId)!, 0);
-      return { player, thru: scores.length, gross, toPar, full: scores.length === holeCount };
+      const putted = scores.filter((s) => s.putts !== null);
+      const total = formatPutts(putted.reduce((sum, s) => sum + (s.putts ?? 0), 0));
+      const holes = putted.length === 1 ? '1 hole' : `${putted.length} holes`;
+      const putts =
+        putted.length === 0
+          ? null
+          : putted.length === scores.length
+            ? total
+            : `${total} on ${holes}`;
+      return {
+        player,
+        putts,
+        thru: scores.length,
+        gross,
+        toPar,
+        full: scores.length === holeCount,
+      };
     })
     .sort((a, b) => (a.full && b.full ? a.gross - b.gross : Number(b.full) - Number(a.full)))
-    .map(({ player, thru, gross, toPar, full }) => ({
+    .map(({ player, putts, thru, gross, toPar, full }) => ({
       id: player.id,
       name: player.displayNameSnapshot,
       score: thru === 0 ? 'No scores' : `${gross} (${formatToPar(toPar)})`,
       note: full || thru === 0 ? null : `${thru} of ${holeCount} holes`,
+      putts,
     }));
+}
+
+/** Every game in the module's own words, whether the round is being played or finished. */
+export function buildRoundGames(
+  registry: GameRegistry,
+  context: RoundContext,
+  instances: readonly GameInstance[],
+): GameResultView[] {
+  const playable = playableGames(registry);
+  return instances.map((instance) => {
+    const outcome = gameOutcome(registry, context, instance);
+    const options = playable.find((g) => g.module.key === instance.gameDefinitionKey)?.options;
+    return {
+      id: instance.id,
+      name: gameName(registry, instance),
+      rules: optionForConfiguration(options ?? [], instance.configuration)?.label ?? null,
+      headline: outcome?.summary?.headline ?? 'No result',
+      lines: outcome?.summary?.lines ?? [],
+      notes: undecided(outcome).map((r) => r.message),
+    };
+  });
 }
 
 /** Everything Results shows. Games speak in their own words; nothing is ranked or decided here. */
@@ -252,15 +309,6 @@ export function buildRoundResults(
       const members = context.teamMembers.filter((m) => m.teamId === team.id);
       return `${team.name}: ${members.map((m) => nameOf.get(m.roundPlayerId)).join(', ')}`;
     }),
-    games: instances.map((instance) => {
-      const outcome = gameOutcome(registry, context, instance);
-      return {
-        id: instance.id,
-        name: gameName(registry, instance),
-        headline: outcome?.summary?.headline ?? 'No result',
-        lines: outcome?.summary?.lines ?? [],
-        notes: undecided(outcome),
-      };
-    }),
+    games: buildRoundGames(registry, context, instances),
   };
 }

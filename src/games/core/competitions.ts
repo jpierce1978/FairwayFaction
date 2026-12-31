@@ -1,7 +1,12 @@
 import type { GameResultDraft, GameWinnerType } from '@/domains/games/types';
 import type { Hole } from '@/domains/courses/types';
 import type { ValidationIssue } from '@/types/validation';
-import { COMPLETE, incomplete, type CompletionValidation } from './completion';
+import {
+  COMPLETE,
+  incomplete,
+  type CompletionIssue,
+  type CompletionValidation,
+} from './completion';
 import type { GameSummary, RoundContext } from './types';
 
 /**
@@ -422,10 +427,10 @@ export function missingScoreIssues(
 
 export function competitionCompletion(
   competitions: readonly CompetitionState[],
-  issues: readonly ValidationIssue[],
+  issues: readonly CompletionIssue[],
 ): CompletionValidation {
   const tied = competitions.filter((c) => c.unresolvedTie.length > 0);
-  const all: ValidationIssue[] = [
+  const all: CompletionIssue[] = [
     ...issues,
     ...tied.map((c) => ({
       code: 'TIE',

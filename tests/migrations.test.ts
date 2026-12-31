@@ -7,7 +7,9 @@ import {
   type Migration,
 } from '@/infrastructure/database/sqlite';
 import { createNodeSqliteDatabase } from './helpers/nodeSqlite';
-import { migratedDb } from './helpers/fixtures';
+import { migratedDb, seedRound } from './helpers/fixtures';
+
+const NEXT = MIGRATIONS.length + 1;
 
 const tableNames = async (db: Awaited<ReturnType<typeof migratedDb>>) =>
   (
@@ -38,6 +40,7 @@ describe('local SQLite migrations', () => {
       'round_teams',
       'round_team_members',
       'score_events',
+      'hole_awards',
       'game_presets',
       'game_instances',
       'game_results',
@@ -55,46 +58,65 @@ describe('local SQLite migrations', () => {
     await db.run(`INSERT INTO local_meta (key, value) VALUES ('k', 'v')`);
     const report = await runMigrations(db, MIGRATIONS);
     expect(report.applied).toEqual([]);
-    expect(report.alreadyApplied).toEqual([1]);
+    expect(report.alreadyApplied).toEqual(MIGRATIONS.map((m) => m.id));
     expect(await db.get(`SELECT value FROM local_meta WHERE key = 'k'`)).toEqual({ value: 'v' });
   });
 
   it('applies new migrations on top of an existing database in order', async () => {
     const db = await migratedDb();
     const next: Migration = {
-      id: 2,
+      id: NEXT,
       name: 'add_note',
       sql: `ALTER TABLE courses ADD COLUMN note TEXT;`,
     };
     const report = await runMigrations(db, [...MIGRATIONS, next]);
-    expect(report.applied).toEqual([2]);
+    expect(report.applied).toEqual([NEXT]);
     await db.run(
       `INSERT INTO courses (id, name, timezone, number_of_holes, note) VALUES ('c', 'n', 'UTC', 18, 'hi')`,
     );
   });
 
+  it('adds hole awards to a phone that already has rounds, and keeps its scores', async () => {
+    const db = createNodeSqliteDatabase();
+    await runMigrations(db, MIGRATIONS.slice(0, 1));
+    await seedRound(db);
+    await db.exec(`INSERT INTO score_events
+      (id, round_id, round_player_id, hole_id, gross_score, updated_at, updated_by, device_id)
+      VALUES ('s1', 'r1', 'p-jp', 'h1', 4, 't', 'u', 'd')`);
+    expect((await runMigrations(db, MIGRATIONS)).applied).toEqual([2]);
+    expect(await db.all('SELECT gross_score AS g FROM score_events')).toEqual([{ g: 4 }]);
+    const add = (id: string) =>
+      db.run(
+        `INSERT INTO hole_awards (id, round_id, hole_id, kind, updated_at, updated_by, device_id)
+         VALUES (?, 'r1', 'h1', 'FIRST_ON_GREEN', 't', 'u', 'd')`,
+        [id],
+      );
+    await add('a1');
+    await expect(add('a2')).rejects.toThrow(); // one of each award per group and hole
+  });
+
   it('rolls back a failing migration completely and does not record it', async () => {
     const db = await migratedDb();
     const bad: Migration = {
-      id: 2,
+      id: NEXT,
       name: 'bad',
       sql: `CREATE TABLE half_done (id TEXT); INSERT INTO nonexistent_table VALUES (1);`,
     };
     await expect(runMigrations(db, [...MIGRATIONS, bad])).rejects.toThrow();
     expect(await tableNames(db)).not.toContain('half_done');
     const rows = await db.all('SELECT id FROM schema_migrations');
-    expect(rows).toEqual([{ id: 1 }]);
+    expect(rows).toEqual(MIGRATIONS.map(({ id }) => ({ id })));
   });
 
   it('refuses a database whose applied migration was edited', async () => {
     const db = await migratedDb();
-    const tampered = [{ ...MIGRATIONS[0]!, sql: MIGRATIONS[0]!.sql + '\n-- edited' }];
+    const tampered = MIGRATIONS.map((m) => (m.id === 1 ? { ...m, sql: `${m.sql}\n-- edited` } : m));
     await expect(runMigrations(db, tampered)).rejects.toBeInstanceOf(MigrationError);
   });
 
   it('refuses a database newer than the app', async () => {
     const db = await migratedDb();
-    await runMigrations(db, [...MIGRATIONS, { id: 2, name: 'future', sql: 'SELECT 1;' }]);
+    await runMigrations(db, [...MIGRATIONS, { id: NEXT, name: 'future', sql: 'SELECT 1;' }]);
     await expect(runMigrations(db, MIGRATIONS)).rejects.toThrow(/does not know about/);
   });
 

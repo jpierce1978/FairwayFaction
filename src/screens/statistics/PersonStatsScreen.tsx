@@ -11,6 +11,7 @@ import {
   headToHead,
   type LengthStats,
   type PersonStats,
+  type PuttingStats,
   type ScoreShare,
 } from '@/domains/statistics/statistics';
 import type { StatRound } from '@/domains/statistics/types';
@@ -85,6 +86,7 @@ function PersonStatsView({
       )}
       <ScoringCard scoring={stats.scoring} />
       <ByParCard stats={stats} />
+      {stats.putting ? <PuttingCard putting={stats.putting} /> : null}
       <WinsCard stats={stats} />
       <RecentCard stats={stats} />
       {isMe ? (
@@ -209,6 +211,24 @@ function ByParCard({ stats }: { stats: PersonStats }) {
           value={`${averageStrokes.toFixed(2)} (${formatAverageToPar(averageStrokes - par)})`}
         />
       ))}
+    </Card>
+  );
+}
+
+function PuttingCard({ putting }: { putting: PuttingStats }) {
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  return (
+    <Card className="gap-2">
+      <CardTitle>PUTTING</CardTitle>
+      <Line label="Putts per hole" value={putting.perHole.toFixed(2)} />
+      {putting.perRound === null ? null : (
+        <Line label="Putts per 18 holes" value={formatAverage(putting.perRound)} />
+      )}
+      <Line label="One putt or fewer" value={percent(putting.oneOrFewer)} />
+      <Line label="Three putts or more" value={percent(putting.threeOrMore)} />
+      <Text variant="caption" tone="muted">
+        {`From the ${putting.holes === 1 ? 'hole' : `${putting.holes} holes`} where putts were entered`}
+      </Text>
     </Card>
   );
 }

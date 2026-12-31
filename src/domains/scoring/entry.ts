@@ -1,8 +1,11 @@
+import type { GameAwards } from '@/domains/games/status';
 import type { Hole } from '@/domains/courses/types';
 import type { RoundPlayer } from '@/domains/rounds/types';
 import type { RoundContext } from '@/games/core/types';
 import type { HoleId, RoundPlayerId } from '@/types/ids';
 import { canScorePlayer, isRoundOpenForScoring, type Scorer } from './access';
+import { findAward, type AwardKey, type HoleAward } from './awards';
+import { puttChoices, type PuttTracking } from './putts';
 import type { ScoreEvent } from './types';
 import { MAX_GROSS_SCORE, MIN_GROSS_SCORE } from './validation';
 
@@ -126,6 +129,34 @@ export interface PlayerEntry {
   gross: number | null;
   scoreName: string | null;
   canScore: boolean;
+  putts: number | null;
+  /** What can be picked now. Null when putts are not being tracked, or the hole has no score yet. */
+  puttChoices: number[] | null;
+}
+
+export interface AwardOption {
+  /** Null is "nobody". */
+  playerId: RoundPlayerId | null;
+  name: string;
+  selected: boolean;
+}
+
+export interface AwardEntry {
+  key: AwardKey;
+  name: string;
+  detail: string;
+  options: AwardOption[];
+}
+
+export interface GameAwardEntry {
+  game: string;
+  awards: AwardEntry[];
+}
+
+/** What the scorer enters besides strokes. Nothing, unless a game or the scorer asks for it. */
+export interface EntryExtras {
+  puttTracking?: PuttTracking;
+  awards?: readonly GameAwards[];
 }
 
 export interface HoleOption {
@@ -148,6 +179,11 @@ export interface ScoreEntryViewModel {
   next: HoleOption;
   holes: HoleOption[];
   readOnlyReason: string | null;
+  games: GameAwardEntry[];
+  /** Awards belong to the whole group, so only someone who scores all of it picks them. */
+  canPickAwards: boolean;
+  /** Every award on this hole has been picked, or there are none. */
+  awardsComplete: boolean;
 }
 
 function progressFor(context: RoundContext, playerId: RoundPlayerId): string {
@@ -185,6 +221,7 @@ export function buildScoreEntry(
   scorer: Scorer,
   group: ScoringGroup,
   holeId: HoleId,
+  { puttTracking = 'OFF', awards = [] }: EntryExtras = {},
 ): ScoreEntryViewModel | null {
   const holes = sortedHoles(context);
   const index = holes.findIndex((h) => h.id === holeId);
@@ -201,7 +238,11 @@ export function buildScoreEntry(
   const teeLabel = shared(tees.map((t) => t.label));
 
   const players = group.players.map((player, i): PlayerEntry => {
-    const gross = findScore(context, player.id, hole.id)?.grossScore ?? null;
+    const score = findScore(context, player.id, hole.id);
+    const gross = score?.grossScore ?? null;
+    const canScore = open && canScorePlayer(context.round, context.players, scorer, player);
+    const tracked =
+      puttTracking === 'EVERYONE' || (puttTracking === 'ME' && player.userId === scorer.userId);
     return {
       id: player.id,
       name: player.displayNameSnapshot,
@@ -209,9 +250,36 @@ export function buildScoreEntry(
       teeLabel: teeLabel === null ? tees[i]!.label : null,
       gross,
       scoreName: gross === null ? null : scoreName(gross, hole.par),
-      canScore: open && canScorePlayer(context.round, context.players, scorer, player),
+      canScore,
+      putts: score?.putts ?? null,
+      // Saving putts would also confirm a disputed score, so that is settled first.
+      puttChoices:
+        canScore && tracked && gross !== null && score?.syncStatus !== 'CONFLICT'
+          ? puttChoices(gross)
+          : null,
     };
   });
+
+  const scoringGroupId = group.players[0]?.scoringGroupId ?? null;
+  const games = awards.map(({ game, prompts }): GameAwardEntry => ({
+    game,
+    awards: prompts.map(({ kind, name, detail }): AwardEntry => {
+      const key: AwardKey = { holeId: hole.id, scoringGroupId, kind };
+      const award = findAward(context.awards, key);
+      return {
+        key,
+        name,
+        detail,
+        options: [
+          ...group.players.map((p) => ({ playerId: p.id, name: p.displayNameSnapshot })),
+          { playerId: null, name: 'Nobody' },
+        ].map((o) => ({
+          ...o,
+          selected: award !== undefined && award.roundPlayerId === o.playerId,
+        })),
+      };
+    }),
+  }));
 
   let readOnlyReason: string | null = null;
   if (context.round.status === 'COMPLETE') {
@@ -235,6 +303,11 @@ export function buildScoreEntry(
     next: options[(index + 1) % options.length]!,
     holes: options,
     readOnlyReason,
+    games,
+    canPickAwards: players.every((p) => p.canScore),
+    awardsComplete: games.every((g) =>
+      g.awards.every((a) => findAward(context.awards, a.key) !== undefined),
+    ),
   };
 }
 
@@ -248,4 +321,15 @@ export function applyScore(
     (s) => !(s.roundPlayerId === key.roundPlayerId && s.holeId === key.holeId),
   );
   return { ...context, scores: saved ? [...others, saved] : others };
+}
+
+/** The context after a committed award change; `saved` is null when it was cleared. */
+export function applyAward(
+  context: RoundContext,
+  key: AwardKey,
+  saved: HoleAward | null,
+): RoundContext {
+  const old = findAward(context.awards, key);
+  const others = context.awards.filter((a) => a !== old);
+  return { ...context, awards: saved ? [...others, saved] : others };
 }

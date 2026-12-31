@@ -36,5 +36,12 @@ export function validateScoreInput(input: ScoreInput): ValidationResult {
       });
     }
   }
+  if (typeof input.putts === 'number' && input.putts >= input.grossScore) {
+    issues.push({
+      code: 'TOO_MANY_PUTTS',
+      message: 'Putts must be fewer than the score.',
+      path: 'putts',
+    });
+  }
   return fromIssues(issues);
 }

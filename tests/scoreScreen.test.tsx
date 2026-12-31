@@ -5,7 +5,11 @@ import { View } from 'react-native';
 import { renderRouter, fireEvent, waitFor } from 'expo-router/testing-library';
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import ScoreRoute from '@/app/round/[roundId]/score';
+import GamesRoute from '@/app/round/[roundId]/games';
 import { createDevelopmentRegistry } from '@/games';
+import { BINGO_BANGO_BONGO_KEY, DEFAULT_BINGO_BANGO_BONGO_CONFIG } from '@/games/bingo-bango-bongo';
+import { DEFAULT_STROKE_PLAY_CONFIG, STROKE_PLAY_KEY } from '@/games/stroke-play';
+import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
 import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
@@ -24,7 +28,7 @@ const routes = {
   index: Stub,
   'round/[roundId]/_layout': RoundLayout,
   'round/[roundId]/score': ScoreRoute,
-  'round/[roundId]/games': Stub,
+  'round/[roundId]/games': GamesRoute,
   'round/[roundId]/gps': Stub,
   'round/[roundId]/round': Stub,
 };
@@ -32,7 +36,8 @@ const routes = {
 function useDatabase(db: SqlDatabase, ids = 's') {
   const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds(`m-${ids}`) });
   const scores = new ScoreRepository(db, queue, DEVICE, sequentialIds(ids));
-  mockServices = { db, scores, registry: createDevelopmentRegistry() };
+  const awards = new AwardRepository(db, queue, DEVICE, sequentialIds(`a-${ids}`));
+  mockServices = { db, scores, awards, registry: createDevelopmentRegistry() };
   return { queue, scores };
 }
 
@@ -162,6 +167,125 @@ describe('Live Score screen', () => {
     expect(await view.findByText('JP leads (4)')).toBeTruthy();
     await press(view, /Game status/);
     expect(nav).toHavePathname('/round/r1/games');
+  });
+
+  const addGames = async () => {
+    for (const [id, key, configuration] of [
+      ['g1', STROKE_PLAY_KEY, DEFAULT_STROKE_PLAY_CONFIG],
+      ['g2', BINGO_BANGO_BONGO_KEY, DEFAULT_BINGO_BANGO_BONGO_CONFIG],
+    ] as const)
+      await db.run(`INSERT INTO game_instances VALUES (?, 'r1', ?, 1, NULL, ?, 'ACTIVE')`, [
+        id,
+        key,
+        JSON.stringify({ ...configuration, segments: ['OVERALL'] }),
+      ]);
+    // The seeded course has 3 of its 9 holes; games need them all.
+    for (let n = 4; n <= 9; n++)
+      await db.run(`INSERT INTO holes VALUES (?, 'c1', ?, 4)`, [`h${n}`, n]);
+  };
+  const picked = () =>
+    db.all('SELECT kind, round_player_id AS p FROM hole_awards ORDER BY kind DESC');
+
+  it('scores Stroke Play and Bingo Bango Bongo together from one screen', async () => {
+    await addGames();
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await press(view, 'JP, 5, Bogey');
+    await press(view, 'Paul, 4, Par');
+    expect(await view.findByText('Points still to pick')).toBeTruthy();
+    await press(view, 'Bingo, JP');
+    await press(view, 'Bango, JP');
+    await press(view, 'Bongo, Nobody');
+    expect(await view.findByText('Bongo: nobody on hole 1')).toBeTruthy();
+    expect(view.getByText('Hole complete')).toBeTruthy();
+    expect(view.getByText('Paul leads (4, E thru 1)')).toBeTruthy();
+    expect(view.getByText('JP leads (2 pts thru 1)')).toBeTruthy();
+    expect(await picked()).toEqual([
+      { kind: 'FIRST_ON_GREEN', p: 'p-jp' },
+      { kind: 'FIRST_IN_HOLE', p: null },
+      { kind: 'CLOSEST_TO_PIN', p: 'p-jp' },
+    ]);
+
+    await press(view, /Game status/);
+    expect(await view.findByText('Updated from the scores and points you enter.')).toBeTruthy();
+    expect(view.getByText('One point each')).toBeTruthy();
+    expect(view.getByText('1. JP: 2 pts thru 1')).toBeTruthy();
+    expect(view.getByText('2. JP: 5, +1 thru 1')).toBeTruthy();
+  });
+
+  it('changes, removes and undoes a point like a score', async () => {
+    await addGames();
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await press(view, 'Bingo, JP');
+    await press(view, 'Bingo, Paul');
+    expect(await view.findByText('Bingo: Paul on hole 1')).toBeTruthy();
+    expect(button(view, 'Bingo, Paul')).toBeSelected();
+    expect(button(view, 'Bingo, JP')).not.toBeSelected();
+    await press(view, 'Bingo, Paul'); // the same answer again removes it
+    expect(await view.findByText('Bingo: not picked on hole 1')).toBeTruthy();
+    expect(await picked()).toEqual([]);
+    await press(view, 'Undo');
+    expect(await view.findByText('Bingo: Paul on hole 1')).toBeTruthy();
+    await press(view, 'Undo');
+    expect(await view.findByText('Bingo: JP on hole 1')).toBeTruthy();
+    await press(view, 'Undo');
+    await waitFor(() => expect(view.queryByRole('button', { name: 'Undo' })).toBeNull());
+    expect(await picked()).toEqual([]);
+  });
+
+  it('says so when a point was not saved', async () => {
+    await addGames();
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await db.exec('ALTER TABLE local_mutations RENAME TO broken');
+    await press(view, 'Bingo, JP');
+    expect(await view.findByText(/Bingo on hole 1 wasn't saved/)).toBeTruthy();
+    expect(button(view, 'Bingo, JP')).not.toBeSelected();
+    expect(await picked()).toEqual([]);
+  });
+
+  it('keeps putts out of the way until they are asked for, then remembers the choice', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await press(view, 'JP, 5, Bogey');
+    await press(view, 'Paul, 6, Double bogey');
+    await view.findByText('Paul: 6 on hole 1');
+    expect(view.queryByText('Putts')).toBeNull();
+    expect(view.queryByText('BINGO BANGO BONGO')).toBeNull();
+
+    await fireEvent.press(view.getByRole('radio', { name: 'Just me' }));
+    await press(view, 'JP, 2 putts');
+    expect(await view.findByText('JP: 2 putts on hole 1')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Paul, 2 putts' })).toBeNull();
+    await view.unmount();
+
+    const again = (await open()).view;
+    await again.findByText('Hole 2');
+    await press(again, 'JP, 3, Par');
+    await again.findByText('JP: 3 on hole 2');
+    await press(again, 'JP, 1 putt');
+    expect(await again.findByText('JP: 1 putt on hole 2')).toBeTruthy();
+    await press(again, 'JP, 1 putt');
+    expect(await again.findByText('JP: putts removed on hole 2')).toBeTruthy();
+    await press(again, 'Undo');
+    expect(await again.findByText('JP: back to 1 putt on hole 2')).toBeTruthy();
+    await press(again, 'Undo');
+    expect(await again.findByText('JP: putts removed on hole 2')).toBeTruthy();
+    const rows = await db.all('SELECT putts FROM score_events ORDER BY hole_id, round_player_id');
+    expect(rows).toEqual([{ putts: 2 }, { putts: null }, { putts: null }]);
+  });
+
+  it('reaches four or more putts through +', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await fireEvent.press(view.getByRole('radio', { name: 'Everyone' }));
+    await press(view, 'Paul, 6, Double bogey');
+    await view.findByText('Paul: 6 on hole 1');
+    await press(view, 'Paul, more putts');
+    await press(view, 'Paul, 4 putts');
+    expect(await view.findByText('Paul: 4 putts on hole 1')).toBeTruthy();
+    expect(button(view, 'Paul, 4 putts entered. More putts')).toBeSelected();
   });
 
   it('is view only for someone who may not score', async () => {

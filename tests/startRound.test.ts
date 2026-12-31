@@ -104,7 +104,7 @@ describe('round setup', () => {
 
   it('never offers the development sample game', () => {
     const keys = playableGames(createDevelopmentRegistry()).map((g) => g.module.key);
-    expect(keys).toEqual(['stroke-play', 'modified-stableford', 'best-ball']);
+    expect(keys).toEqual(['stroke-play', 'modified-stableford', 'best-ball', 'bingo-bango-bongo']);
   });
 
   it('splits players evenly into foursomes and teams', () => {
