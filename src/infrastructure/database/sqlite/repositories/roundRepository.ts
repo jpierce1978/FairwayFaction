@@ -12,14 +12,19 @@ import type { GameRegistry } from '@/games/core/registry';
 import type { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import type { SyncedEntityType } from '@/infrastructure/sync/types';
 import type { IsoTimestamp, JsonObject } from '@/types/common';
-import { asId, type GuestProfileId, type RoundId, type UserId } from '@/types/ids';
+import { asId, type FactionId, type GuestProfileId, type RoundId, type UserId } from '@/types/ids';
 import { systemClock, type Clock } from '@/utils/clock';
 import type { IdGenerator } from '@/utils/ids';
 import type { SqlDatabase, SqlExecutor, SqlValue } from '../types';
+import { saveNewGuest } from './guests';
+import { assertCanStartFor, assignRoundFaction } from './roundFaction';
 import { loadFactionRole, loadGameInstances, loadRoundContext } from './roundContextLoader';
 
 export interface RoundInProgress {
   id: RoundId;
+  /** The group it counts for, if any. */
+  factionId: FactionId | null;
+  factionName: string | null;
   courseName: string;
   startedAt: IsoTimestamp | null;
   /** In start order. */
@@ -82,14 +87,8 @@ export class RoundRepository {
     const { context, guests, instances } = newRound;
     const { round } = context;
     await this.db.transaction(async (tx) => {
-      for (const guest of guests) {
-        // Regular guests are already saved from an earlier round.
-        const { changes } = await tx.run(
-          'INSERT OR IGNORE INTO guest_profiles (id, display_name, created_by) VALUES (?, ?, ?)',
-          [guest.id, guest.displayName, guest.createdBy],
-        );
-        if (changes > 0) await this.enqueue(tx, 'guest_profile', guest.id, guest);
-      }
+      await assertCanStartFor(tx, round.factionId, round.createdBy);
+      for (const guest of guests) await saveNewGuest(tx, this.queue, guest);
       await this.insert(tx, 'round', round.id, round, 'rounds', {
         id: round.id,
         faction_id: round.factionId,
@@ -248,13 +247,17 @@ export class RoundRepository {
   async listInProgress(userId: UserId): Promise<RoundInProgress[]> {
     const rows = await this.db.all<{
       id: string;
+      faction_id: string | null;
+      faction_name: string | null;
       course_name: string;
       started_at: string | null;
       player_name: string;
     }>(
-      `SELECT r.id, c.name AS course_name, r.started_at, p.display_name_snapshot AS player_name
+      `SELECT r.id, r.faction_id, f.name AS faction_name, c.name AS course_name, r.started_at,
+         p.display_name_snapshot AS player_name
        FROM rounds r
        JOIN courses c ON c.id = r.course_id
+       LEFT JOIN factions f ON f.id = r.faction_id
        JOIN round_players p ON p.round_id = r.id AND p.status = 'ACTIVE'
        WHERE r.status IN ('ACTIVE', 'FINALIZING')
          AND (r.created_by = ? OR EXISTS (
@@ -269,6 +272,8 @@ export class RoundRepository {
       else
         rounds.set(row.id, {
           id: asId<'RoundId'>(row.id),
+          factionId: row.faction_id === null ? null : asId<'FactionId'>(row.faction_id),
+          factionName: row.faction_name,
           courseName: row.course_name,
           startedAt: row.started_at,
           playerNames: [row.player_name],
@@ -287,7 +292,25 @@ export class RoundRepository {
     return rows.map((r) => asId<'RoundId'>(r.id));
   }
 
-  /** Guests this person has played with, most recent first. */
+  /** The latest round played for a group, whoever organized it. */
+  async latestInFaction(factionId: FactionId): Promise<RoundId | null> {
+    const row = await this.db.get<{ id: string }>(
+      `SELECT id FROM rounds
+       WHERE faction_id = ? AND started_at IS NOT NULL AND status <> 'CANCELLED'
+       ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      [factionId],
+    );
+    return row ? asId<'RoundId'>(row.id) : null;
+  }
+
+  /** Changes which group a round counts for, or none. Its players and scores stay as they are. */
+  async setFaction(roundId: RoundId, userId: UserId, factionId: FactionId | null): Promise<void> {
+    await this.db.transaction((tx) =>
+      assignRoundFaction(tx, this.queue, roundId, userId, factionId),
+    );
+  }
+
+  /** Guests this person has added, those played with most recently first. */
   async listGuests(userId: UserId): Promise<{ id: GuestProfileId; displayName: string }[]> {
     const rows = await this.db.all<{ id: string; display_name: string }>(
       `SELECT g.id, g.display_name

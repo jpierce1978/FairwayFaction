@@ -13,6 +13,7 @@ import { View } from 'react-native';
 // scoreScreen.test.tsx, and starting and returning to real rounds by startRoundFlow.test.tsx.
 const mockServices = {
   db: {},
+  factions: { list: async () => [] },
   rounds: { listInProgress: async () => [], listFinished: async () => [] },
 };
 jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
@@ -58,7 +59,7 @@ describe('navigation shell', () => {
     expect(nav).toHavePathname('/play');
     await fireEvent.press(view.getByRole('button', { name: /Groups/ }));
     expect(nav).toHavePathname('/groups');
-    expect(view.getByText('Saturday Golf')).toBeTruthy();
+    expect(await view.findByText('No groups yet.')).toBeTruthy();
   });
 
   it('Home shows the upcoming round, and View Round is one tap away', async () => {

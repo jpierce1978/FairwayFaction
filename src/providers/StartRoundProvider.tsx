@@ -10,12 +10,14 @@ import {
 } from 'react';
 import { isPracticeData } from '@/dev/practiceRound';
 import type { CourseDetails, NewCourseInput } from '@/domains/courses/setup';
+import { startableFactions, type FactionDetails } from '@/domains/factions/roster';
 import {
   buildRound,
   emptySetup,
   guestPlayer,
   memberPlayer,
   resolveGuest,
+  setupForFaction,
   setupFromRound,
   togglePlayer,
   validateSetup,
@@ -30,18 +32,23 @@ import {
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
 import type { RoundId } from '@/types/ids';
 import type { ValidationIssue } from '@/types/validation';
-import { systemClock } from '@/utils/clock';
+import { deviceTimezone, systemClock } from '@/utils/clock';
 import { generateId } from '@/utils/ids';
 import { useAuth } from './AuthProvider';
 import { useServices } from './ServicesProvider';
 
 export interface StartRoundReady {
   status: 'ready';
+  myKey: string;
   setup: RoundSetup;
   /** True when the setup came from the golfer's last round. */
   isRepeat: boolean;
+  /** The saved group this setup came from, when it was started from one. */
+  startedFrom: FactionDetails | null;
+  /** Every group the round can count for. */
+  factions: FactionDetails[];
   courses: CourseDetails[];
-  /** Everyone who can be picked: the golfer, then their guests. */
+  /** Everyone who can be picked: the golfer, then the chosen group's roster, then other guests. */
   people: SetupPlayer[];
   games: PlayableGame[];
   registry: GameRegistry;
@@ -62,22 +69,27 @@ export type StartRoundState =
 interface Loaded {
   setup: RoundSetup;
   isRepeat: boolean;
+  startedFrom: FactionDetails | null;
+  factions: FactionDetails[];
   courses: CourseDetails[];
   people: SetupPlayer[];
 }
 
 const StartRoundContext = createContext<StartRoundState | null>(null);
 
-function deviceTimezone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-}
-
 /**
  * Holds one round's setup while the golfer moves between the Start Round screens. Nothing is
  * a round until `start` commits it; leaving discards only the choices, never a saved course.
  */
-export function StartRoundProvider({ children }: { children: ReactNode }) {
-  const { db, courses, rounds, registry } = useServices();
+export function StartRoundProvider({
+  factionId = null,
+  children,
+}: {
+  /** Start from this saved group instead of the golfer's last round. */
+  factionId?: string | null;
+  children: ReactNode;
+}) {
+  const { db, courses, factions: factionRepository, rounds, registry } = useServices();
   const { session, profile } = useAuth();
   const userId = session?.user.id ?? null;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -100,14 +112,36 @@ export function StartRoundProvider({ children }: { children: ReactNode }) {
         items.filter((item) => !isPracticeData(id(item)));
       const savedCourses = real(await courses.list(), (c) => c.course.id);
       const guests = real(await rounds.listGuests(myId), (g) => g.id);
-      const [last] = real(await rounds.listStartedBy(myId), (id) => id);
-      const people = [me, ...guests.map((g) => guestPlayer(g.id, g.displayName))];
-      const context = last ? await loadRoundContext(db, last) : null;
-      const setup =
-        last && context
-          ? setupFromRound(context, await loadGameInstances(db, last), me, registry)
+      const factions = startableFactions(await factionRepository.list(myId));
+      const startedFrom = factions.find((f) => f.faction.id === factionId) ?? null;
+      const [mine] = real(await rounds.listStartedBy(myId), (id) => id);
+      const lastId = startedFrom
+        ? await rounds.latestInFaction(startedFrom.faction.id)
+        : (mine ?? null);
+      const context = lastId ? await loadRoundContext(db, lastId) : null;
+      const last =
+        lastId && context ? { context, instances: await loadGameInstances(db, lastId) } : null;
+      const setup = startedFrom
+        ? setupForFaction(startedFrom, last, savedCourses, me, registry)
+        : last
+          ? setupFromRound(last.context, last.instances, me, registry)
           : emptySetup(me);
-      return { setup, isRepeat: context !== null, courses: savedCourses, people };
+      // Members with accounts can only be picked through a group they share.
+      const members = factions.flatMap((f) => f.roster.filter((g) => g.userId !== null));
+      const people = new Map<string, SetupPlayer>();
+      for (const person of [...members, ...guests.map((g) => guestPlayer(g.id, g.displayName)), me])
+        people.set(person.key, person);
+      return {
+        setup: {
+          ...setup,
+          factionId: factions.find((f) => f.faction.id === setup.factionId)?.faction.id ?? null,
+        },
+        isRepeat: !startedFrom && last !== null,
+        startedFrom,
+        factions,
+        courses: savedCourses,
+        people: [...people.values()],
+      };
     };
     load().then(
       (next) => active && setLoaded(next),
@@ -116,7 +150,7 @@ export function StartRoundProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [attempt, courses, db, me, registry, rounds]);
+  }, [attempt, courses, db, factionId, factionRepository, me, registry, rounds]);
 
   const change = useCallback((update: (setup: RoundSetup) => RoundSetup) => {
     setLoaded((current) => current && { ...current, setup: update(current.setup) });
@@ -130,11 +164,18 @@ export function StartRoundProvider({ children }: { children: ReactNode }) {
   const state = useMemo((): StartRoundState => {
     if (failed) return { status: 'error', retry };
     if (!loaded || !userId) return { status: 'loading' };
-    const { setup, people } = loaded;
+    const { setup, factions } = loaded;
+    const inGroup = new Set(
+      factions.find((f) => f.faction.id === setup.factionId)?.roster.map((g) => g.key),
+    );
+    const rank = ({ key }: SetupPlayer) => (key === userId ? 0 : inGroup.has(key) ? 1 : 2);
+    const people = [...loaded.people].sort((a, b) => rank(a) - rank(b));
     const validation = validateSetup(setup, registry);
     return {
       status: 'ready',
+      myKey: userId,
       ...loaded,
+      people,
       games: playableGames(registry),
       registry,
       issues: validation.valid ? [] : validation.issues,

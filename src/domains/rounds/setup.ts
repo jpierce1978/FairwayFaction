@@ -1,5 +1,6 @@
 import { DISPLAY_NAME_MAX_LENGTH } from '@/domains/auth/validation';
 import type { CourseDetails } from '@/domains/courses/setup';
+import type { FactionDetails } from '@/domains/factions/roster';
 import type { GameInstance } from '@/domains/games/types';
 import type { GameRegistry } from '@/games/core/registry';
 import type { RoundContext } from '@/games/core/types';
@@ -7,6 +8,7 @@ import { optionForConfiguration, playableGames, type PlayableGame } from '@/game
 import type { IsoTimestamp } from '@/types/common';
 import {
   asId,
+  type FactionId,
   type GameInstanceId,
   type GuestProfileId,
   type RoundId,
@@ -38,6 +40,8 @@ export interface SetupPlayer {
 export type Buckets = string[][];
 
 export interface RoundSetup {
+  /** The saved group this round counts for, if any. */
+  factionId: FactionId | null;
   course: CourseDetails | null;
   /** Everyone playing, in start order. */
   players: SetupPlayer[];
@@ -50,7 +54,7 @@ export interface RoundSetup {
 export const GROUP_SIZE = 4;
 
 export function emptySetup(me: SetupPlayer): RoundSetup {
-  return { course: null, players: [me], games: [], teams: null, groups: null };
+  return { factionId: null, course: null, players: [me], games: [], teams: null, groups: null };
 }
 
 export function memberPlayer(
@@ -87,7 +91,45 @@ export function setupFromRound(
     return option ? [{ key: instance.gameDefinitionKey, optionId: option.id }] : [];
   });
   const holes = [...context.holes].sort((a, b) => a.holeNumber - b.holeNumber);
-  return { course: { course: context.course, holes }, players, games, teams: null, groups: null };
+  return {
+    factionId: context.round.factionId,
+    course: { course: context.course, holes },
+    players,
+    games,
+    teams: null,
+    groups: null,
+  };
+}
+
+/**
+ * A saved group's usual round (UX_SPEC §13.1): its home course, or else the last one it played,
+ * the games from that round, and whoever played then. Golfers added to the group since are in,
+ * and visitors are not. A group's first round starts with everyone in it.
+ */
+export function setupForFaction(
+  { faction, roster }: Pick<FactionDetails, 'faction' | 'roster'>,
+  last: { context: RoundContext; instances: readonly GameInstance[] } | null,
+  courses: readonly CourseDetails[],
+  me: SetupPlayer,
+  registry: GameRegistry,
+): RoundSetup {
+  const golfers = roster.map(({ addedAt, ...golfer }) => ({
+    addedAt,
+    golfer: golfer.key === me.key ? me : golfer,
+  }));
+  const home = courses.find((c) => c.course.id === faction.homeCourseId) ?? null;
+  const setup = last ? setupFromRound(last.context, last.instances, me, registry) : emptySetup(me);
+  const { players = [], round } = last?.context ?? {};
+  const playedLast = new Set<string | null>(players.map((p) => p.userId ?? p.guestProfileId));
+  const regulars = golfers.filter(
+    ({ golfer, addedAt }) => playedLast.has(golfer.key) || addedAt > (round?.startedAt ?? ''),
+  );
+  return {
+    ...setup,
+    factionId: faction.id,
+    course: home ?? setup.course,
+    players: (regulars.length > 0 ? regulars : golfers).map((g) => g.golfer),
+  };
 }
 
 export function isPlaying(setup: RoundSetup, key: string): boolean {
@@ -103,22 +145,25 @@ export function togglePlayer(setup: RoundSetup, player: SetupPlayer): RoundSetup
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+export const GUEST_NAME_TAKEN_HINT = 'Add an initial to tell them apart.';
+
 /** Someone already known by this name is reused, so a regular guest never becomes two people. */
 export function resolveGuest(
-  setup: RoundSetup,
+  { players }: Pick<RoundSetup, 'players'>,
   known: readonly SetupPlayer[],
   typed: string,
   generateId: () => string,
+  alreadyIn = 'already playing',
 ): { ok: true; player: SetupPlayer } | { ok: false; message: string } {
   const name = typed.trim();
   if (name.length === 0) return { ok: false, message: "Enter the guest's name." };
   if (name.length > DISPLAY_NAME_MAX_LENGTH) {
     return { ok: false, message: `Keep it to ${DISPLAY_NAME_MAX_LENGTH} characters or fewer.` };
   }
-  if (setup.players.some((p) => sameName(p.name, name))) {
+  if (players.some((p) => sameName(p.name, name))) {
     return {
       ok: false,
-      message: `${name} is already playing. Add an initial to tell them apart.`,
+      message: `${name} is ${alreadyIn}. ${GUEST_NAME_TAKEN_HINT}`,
     };
   }
   const existing = known.find((p) => sameName(p.name, name));
@@ -221,7 +266,7 @@ export function buildRound(
   const { course, holes } = setup.course;
   const round: Round = {
     id: roundId,
-    factionId: null,
+    factionId: setup.factionId,
     scheduledRoundId: null,
     courseId: course.id,
     startedAt: now,

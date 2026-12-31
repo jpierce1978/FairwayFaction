@@ -1,12 +1,16 @@
-import { Stack } from 'expo-router';
+import { useState } from 'react';
+import { Stack, useGlobalSearchParams } from 'expo-router';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { StartRoundProvider } from '@/providers/StartRoundProvider';
 
 /** Start Round (UX_SPEC §13-17). The setup lives in the provider, so it is gone once the flow closes. */
 export default function StartRoundLayout() {
   const colors = useThemeColors();
+  // Only the screen that opened the flow names a group; the ones after it don't repeat it.
+  const { faction } = useGlobalSearchParams<{ faction?: string }>();
+  const [factionId] = useState(faction ?? null);
   return (
-    <StartRoundProvider>
+    <StartRoundProvider factionId={factionId}>
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.surface },
@@ -16,6 +20,7 @@ export default function StartRoundLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="faction" options={{ title: 'Counts For' }} />
         <Stack.Screen name="course" options={{ title: 'Course' }} />
         <Stack.Screen name="new-course" options={{ title: 'Add a Course' }} />
         <Stack.Screen name="players" options={{ title: 'Players' }} />

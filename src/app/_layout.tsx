@@ -36,6 +36,15 @@ function RootNavigator() {
         <Stack.Screen name="round/[roundId]" options={{ gestureEnabled: false }} />
         <Stack.Screen name="start-round" />
         <Stack.Screen name="faction/[factionId]" options={{ headerShown: true, title: 'Group' }} />
+        <Stack.Screen name="faction/new" options={{ headerShown: true, title: 'New Group' }} />
+        <Stack.Screen
+          name="faction/edit/[factionId]"
+          options={{ headerShown: true, title: 'Edit Group' }}
+        />
+        <Stack.Screen
+          name="round-group/[roundId]"
+          options={{ headerShown: true, title: 'Counts For' }}
+        />
         <Stack.Screen
           name="round-preview/[scheduledRoundId]"
           options={{ headerShown: true, title: 'Round' }}

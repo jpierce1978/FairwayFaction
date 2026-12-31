@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, EmptyState, Screen, Text } from '@/components/ui';
+import type { FactionDetails } from '@/domains/factions/roster';
 import {
   RECENT_ROUNDS,
   buildPersonStats,
@@ -16,6 +17,7 @@ import {
 } from '@/domains/statistics/statistics';
 import type { StatRound } from '@/domains/statistics/types';
 import { useServices } from '@/providers/ServicesProvider';
+import { FactionGate } from '@/screens/factions/FactionGate';
 import { StatisticsGate } from './StatisticsGate';
 
 /** The signed-in golfer's own statistics (UX_SPEC §36). */
@@ -27,24 +29,38 @@ export function MyStatsScreen() {
   );
 }
 
-/** Another golfer, from the rounds shared with them. */
+/** One golfer, from the rounds shared with them, or only those that count for one group. */
 export function GolferStatsScreen() {
-  const { personId } = useLocalSearchParams<{ personId: string }>();
-  return (
+  const { personId, faction: factionId } = useLocalSearchParams<{
+    personId: string;
+    faction?: string;
+  }>();
+  const view = (group?: FactionDetails) => (
     <StatisticsGate>
-      {(rounds, userId) => <PersonStatsView rounds={rounds} personId={personId} me={userId} />}
+      {(rounds, userId) => (
+        <PersonStatsView
+          rounds={group ? rounds.filter((r) => r.factionId === group.faction.id) : rounds}
+          personId={personId}
+          me={userId}
+          groupName={group?.faction.name}
+        />
+      )}
     </StatisticsGate>
   );
+  return factionId ? <FactionGate factionId={factionId}>{view}</FactionGate> : view();
 }
 
 function PersonStatsView({
   rounds,
   personId,
   me,
+  groupName,
 }: {
   rounds: StatRound[];
   personId: string;
   me: string;
+  /** Set when only one group's rounds are counted. */
+  groupName?: string;
 }) {
   const router = useRouter();
   const stats = buildPersonStats(rounds, personId);
@@ -75,6 +91,7 @@ function PersonStatsView({
           {stats.cards.length} finished {stats.cards.length === 1 ? 'round' : 'rounds'} •{' '}
           {stats.holesScored} holes
         </Text>
+        {groupName ? <Text tone="muted">{`Only rounds that count for ${groupName}`}</Text> : null}
       </View>
       {isMe ? null : <AgainstYou rounds={rounds} personId={personId} me={me} />}
       {stats.lengths.length === 0 ? (
@@ -89,7 +106,7 @@ function PersonStatsView({
       {stats.putting ? <PuttingCard putting={stats.putting} /> : null}
       <WinsCard stats={stats} />
       <RecentCard stats={stats} />
-      {isMe ? (
+      {isMe && !groupName ? (
         <Button
           label="View Standings"
           variant="secondary"

@@ -1,5 +1,6 @@
 export * from './Button';
 export * from './Card';
+export * from './LinkRow';
 export * from './Screen';
 export * from './ScreenStates';
 export * from './Segmented';

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { EmptyState, Screen, Segmented, Text } from '@/components/ui';
+import type { FactionDetails } from '@/domains/factions/roster';
 import { buildStandings, type StandingsOrder } from '@/domains/statistics/statistics';
 import type { StatRound } from '@/domains/statistics/types';
+import { FactionGate } from '@/screens/factions/FactionGate';
 import { StatisticsGate } from './StatisticsGate';
 
 const ORDERS: { value: StandingsOrder; label: string }[] = [
@@ -18,20 +20,38 @@ const EXPLAINED: Record<StandingsOrder, string> = {
   ROUNDS: 'Finished rounds with at least one score.',
 };
 
-/** Everyone in the golfer's finished rounds, ranked how they choose (UX_SPEC §35). */
+/**
+ * Everyone in the golfer's finished rounds, or one saved group in the rounds that count for it,
+ * ranked how they choose (UX_SPEC §35).
+ */
 export function StandingsScreen() {
-  return (
+  const { faction: factionId } = useLocalSearchParams<{ faction?: string }>();
+  const view = (group?: FactionDetails) => (
     <StatisticsGate>
-      {(rounds, userId) => <StandingsView rounds={rounds} me={userId} />}
+      {(rounds, userId) => <StandingsView rounds={rounds} me={userId} group={group} />}
     </StatisticsGate>
   );
+  return factionId ? <FactionGate factionId={factionId}>{view}</FactionGate> : view();
 }
 
-function StandingsView({ rounds, me }: { rounds: StatRound[]; me: string }) {
+function StandingsView({
+  rounds: allRounds,
+  me,
+  group,
+}: {
+  rounds: StatRound[];
+  me: string;
+  group?: FactionDetails;
+}) {
   const router = useRouter();
   const [order, setOrder] = useState<StandingsOrder>('AVERAGE');
   const [chosenLength, setChosenLength] = useState<number>();
-  const { lengths, rows, rounds: total } = buildStandings(rounds, order, chosenLength);
+  const rounds = group ? allRounds.filter((r) => r.factionId === group.faction.id) : allRounds;
+  const {
+    lengths,
+    rows,
+    rounds: total,
+  } = buildStandings(rounds, order, chosenLength, group && new Set(group.roster.map((g) => g.key)));
   const length = chosenLength ?? lengths[0];
 
   if (rows.length === 0) {
@@ -39,7 +59,11 @@ function StandingsView({ rounds, me }: { rounds: StatRound[]; me: string }) {
       <Screen topInset={false}>
         <EmptyState
           title="No scores yet."
-          message="Standings start with the first finished round that has scores."
+          message={
+            group
+              ? `Standings start with the first finished round that counts for ${group.faction.name}.`
+              : 'Standings start with the first finished round that has scores.'
+          }
         />
       </Screen>
     );
@@ -48,7 +72,7 @@ function StandingsView({ rounds, me }: { rounds: StatRound[]; me: string }) {
     <Screen topInset={false}>
       <View>
         <Text variant="title" accessibilityRole="header">
-          Golfers you play with
+          {group?.faction.name ?? 'Golfers you play with'}
         </Text>
         <Text tone="muted">{`${total} finished ${total === 1 ? 'round' : 'rounds'} on this phone`}</Text>
       </View>
@@ -63,6 +87,7 @@ function StandingsView({ rounds, me }: { rounds: StatRound[]; me: string }) {
       ) : null}
       <Text variant="caption" tone="muted">
         {EXPLAINED[order]}
+        {group ? ' Only golfers in the group are ranked.' : ''}
       </Text>
       <View className="gap-2">
         {rows.map((row) => {
@@ -74,7 +99,13 @@ function StandingsView({ rounds, me }: { rounds: StatRound[]; me: string }) {
               accessibilityRole="button"
               accessibilityLabel={`${place}, ${name}, ${row.value}, ${row.detail}`}
               onPress={() =>
-                router.push(row.personId === me ? '/statistics' : `/statistics/${row.personId}`)
+                router.push(
+                  group
+                    ? `/statistics/${row.personId}?faction=${group.faction.id}`
+                    : row.personId === me
+                      ? '/statistics'
+                      : `/statistics/${row.personId}`,
+                )
               }
               className={`min-h-touch flex-row items-center gap-3 rounded-2xl border bg-surface px-4 py-3 active:opacity-80 ${row.personId === me ? 'border-primary' : 'border-border'}`}
             >

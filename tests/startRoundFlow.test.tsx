@@ -55,6 +55,7 @@ const routes = {
   'start-round/bogey': BogeyRoute,
   'start-round/course': CourseRoute,
   'start-round/new-course': NewCourseRoute,
+  'start-round/faction': Stub,
   'start-round/players': PlayersRoute,
   'start-round/groups': GroupsRoute,
   'start-round/games': GamesRoute,
@@ -81,6 +82,7 @@ describe('Start Round', () => {
       db,
       registry,
       courses,
+      factions: { list: async () => [] },
       rounds: new RoundRepository(db, queue, registry, sequentialIds('r')),
       scores: new ScoreRepository(db, queue, DEVICE, sequentialIds('s')),
     };

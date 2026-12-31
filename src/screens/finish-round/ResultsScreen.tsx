@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, Card, EmptyState, Screen, Text } from '@/components/ui';
+import { Button, Card, EmptyState, LinkRow, Screen, Text } from '@/components/ui';
 import { buildRoundResults } from '@/domains/rounds/finish';
+import { useFactions } from '@/hooks/useFactions';
 import type { LoadedRound } from '@/hooks/useRound';
 import { useAuth } from '@/providers/AuthProvider';
 import { useServices } from '@/providers/ServicesProvider';
@@ -27,7 +28,8 @@ function Results({ round }: { round: LoadedRound }) {
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
   const { context, instances, canFinish } = round;
-  const { id: roundId, status } = context.round;
+  const { id: roundId, status, factionId } = context.round;
+  const group = useFactions().factions.find((f) => f.faction.id === factionId);
   const openScores = () => router.dismissTo(`/round/${roundId}/score`);
 
   if (status !== 'COMPLETE') {
@@ -122,6 +124,14 @@ function Results({ round }: { round: LoadedRound }) {
             <Text key={team}>{team}</Text>
           ))}
         </Card>
+      ) : null}
+
+      {canFinish ? (
+        <LinkRow
+          title={`Counts for ${group?.faction.name ?? 'no group'}`}
+          detail={group ? 'Tap to change' : "Add it to a group's standings"}
+          onPress={() => router.push(`/round-group/${roundId}`)}
+        />
       ) : null}
 
       <Button label="Done" onPress={() => router.dismissTo('/')} />

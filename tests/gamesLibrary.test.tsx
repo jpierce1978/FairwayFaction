@@ -12,6 +12,7 @@ jest.mock('@/providers/ServicesProvider', () => ({
 }));
 jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
 const mockServices = {
+  factions: { list: async () => [] },
   rounds: { listInProgress: async () => [], listFinished: async () => [] },
 };
 const mockAuth = { session: { user: { id: 'u' } } };

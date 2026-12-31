@@ -296,15 +296,17 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /**
  * Everyone in these rounds, ranked the way the golfer chose (UX_SPEC §35: no single universal
  * leaderboard). Averages are ranked to par, because rounds are played on different courses.
+ * `among` ranks only those golfers; their wins still count everyone they played against.
  */
 export function buildStandings(
   rounds: readonly StatRound[],
   order: StandingsOrder,
   courseHoles?: number,
+  among?: ReadonlySet<string>,
 ): Standings {
-  const people = [...new Set(rounds.flatMap((r) => r.players.map((p) => p.personId)))].flatMap(
-    (id) => buildPersonStats(rounds, id) ?? [],
-  );
+  const people = [...new Set(rounds.flatMap((r) => r.players.map((p) => p.personId)))]
+    .filter((id) => !among || among.has(id))
+    .flatMap((id) => buildPersonStats(rounds, id) ?? []);
   const cardsOf = (length: number) =>
     sum(people, (p) => p.lengths.find((l) => l.courseHoles === length)?.rounds ?? 0);
   const lengths = [18, 9].filter((n) => cardsOf(n) > 0).sort((a, b) => cardsOf(b) - cardsOf(a));

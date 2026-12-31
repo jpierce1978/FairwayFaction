@@ -53,6 +53,7 @@ describe('statistics screens', () => {
       deviceId: DEVICE,
       mutationQueue,
       registry,
+      factions: { list: async () => [] },
       rounds: new RoundRepository(db, mutationQueue, registry, sequentialIds('r')),
       statistics: new StatisticsRepository(db),
     };

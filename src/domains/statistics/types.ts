@@ -1,6 +1,6 @@
 import type { IsoTimestamp } from '@/types/common';
 import type { GameWinnerType } from '@/domains/games/types';
-import type { RoundId } from '@/types/ids';
+import type { FactionId, RoundId } from '@/types/ids';
 
 /** How many holes of one par were played in one number of strokes on a single card. */
 export interface HoleTally {
@@ -40,6 +40,8 @@ export interface StatResult {
 /** What statistics read from one finished round. Always derived from scores and saved results. */
 export interface StatRound {
   id: RoundId;
+  /** The group it counted for, if any. */
+  factionId: FactionId | null;
   courseName: string;
   courseHoles: number;
   playedAt: IsoTimestamp;

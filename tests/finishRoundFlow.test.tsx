@@ -79,6 +79,7 @@ describe('Finish Round', () => {
     const services = {
       db,
       registry,
+      factions: { list: async () => [] },
       rounds: new RoundRepository(db, queue, registry, sequentialIds('r')),
       scores: new ScoreRepository(db, queue, DEVICE, sequentialIds('s')),
     };

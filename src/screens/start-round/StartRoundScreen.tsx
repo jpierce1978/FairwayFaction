@@ -30,7 +30,7 @@ function describeBuckets(setup: RoundSetup, buckets: Buckets, label: string): st
 
 function Summary({ state }: { state: StartRoundReady }) {
   const router = useRouter();
-  const { setup, games, registry, issues, isRepeat } = state;
+  const { setup, games, registry, issues, isRepeat, startedFrom, factions } = state;
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -67,6 +67,9 @@ function Summary({ state }: { state: StartRoundReady }) {
         />
       </View>
       {isRepeat ? <Text tone="muted">Same as last time. Anything different today?</Text> : null}
+      {startedFrom ? (
+        <Text tone="muted">{`${startedFrom.faction.name}. Anything different today?`}</Text>
+      ) : null}
       <Button
         label="Tell Bogey"
         accessibilityHint="Pick players and teams by voice"
@@ -74,6 +77,15 @@ function Summary({ state }: { state: StartRoundReady }) {
         onPress={() => router.push('/start-round/bogey')}
       />
       <View className="gap-2">
+        {factions.length > 0 ? (
+          <SetupRow
+            label="Counts for"
+            value={
+              factions.find((f) => f.faction.id === setup.factionId)?.faction.name ?? 'No group'
+            }
+            onPress={() => router.push('/start-round/faction')}
+          />
+        ) : null}
         <SetupRow
           label="Course"
           value={setup.course?.course.name ?? 'Choose a course'}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button, Screen, SelectRow, Text, TextField } from '@/components/ui';
-import { isPlaying, togglePlayer } from '@/domains/rounds/setup';
+import { isPlaying, togglePlayer, type SetupPlayer } from '@/domains/rounds/setup';
 import type { StartRoundReady } from '@/providers/StartRoundProvider';
 import { StartRoundGate } from './StartRoundGate';
 
@@ -23,6 +23,12 @@ function Players({ state }: { state: StartRoundReady }) {
     if (!problem) setGuest('');
   };
   const count = setup.players.length;
+  const group = state.factions.find((f) => f.faction.id === setup.factionId);
+  const describe = (person: SetupPlayer) => {
+    if (person.key === state.myKey) return 'You';
+    if (group?.roster.some((g) => g.key === person.key)) return group.faction.name;
+    return person.userId ? 'Member' : 'Guest';
+  };
 
   return (
     <Screen topInset={false}>
@@ -32,7 +38,7 @@ function Players({ state }: { state: StartRoundReady }) {
             key={person.key}
             choose="many"
             title={person.name}
-            detail={person.userId ? 'You' : 'Guest'}
+            detail={describe(person)}
             selected={isPlaying(setup, person.key)}
             onPress={() => change((s) => togglePlayer(s, person))}
           />

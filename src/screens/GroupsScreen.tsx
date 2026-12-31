@@ -1,40 +1,57 @@
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Pressable } from 'react-native';
-import { Button, Card, Screen, StatusPill, Text } from '@/components/ui';
-import { useHomeData } from '@/hooks/useHomeData';
+import { Button, Card, EmptyState, ErrorState, LinkRow, Screen, Text } from '@/components/ui';
+import { describeFaction } from '@/domains/factions/roster';
+import { useFactions } from '@/hooks/useFactions';
 
+/** Saved groups first, then everyone this golfer has played with. */
 export function GroupsScreen() {
   const router = useRouter();
-  const { viewModel } = useHomeData();
+  const { status, factions, reload } = useFactions();
+  const newGroup = () => router.push('/faction/new');
   return (
     <Screen>
       <Text variant="title" accessibilityRole="header">
         Groups
       </Text>
+      {status === 'error' ? (
+        <ErrorState
+          title="Couldn't load your groups"
+          message="Your groups and rounds are safe on this phone. Please try again."
+          onRetry={reload}
+        />
+      ) : null}
+      {status === 'ready' && factions.length === 0 ? (
+        <Card>
+          <EmptyState
+            title="No groups yet."
+            message="Save the golfers you play with once. Then start a round with all of them in a couple of taps."
+            actionLabel="New Group"
+            onAction={newGroup}
+          />
+        </Card>
+      ) : null}
+      {factions.length > 0 ? (
+        <View className="gap-2">
+          {factions.map((details) => (
+            <LinkRow
+              key={details.faction.id}
+              title={details.faction.name}
+              detail={describeFaction(details)}
+              onPress={() => router.push(`/faction/${details.faction.id}`)}
+            />
+          ))}
+          <Button label="New Group" variant="secondary" onPress={newGroup} />
+        </View>
+      ) : null}
       <Card className="gap-2">
         <Text variant="heading">Golfers you play with</Text>
-        <Text tone="muted">Averages, wins and rounds from your finished rounds.</Text>
-        <Button label="View Standings" onPress={() => router.push('/statistics/standings')} />
-      </Card>
-      <StatusPill label="Development data" tone="warning" />
-      {viewModel.factions.map((f) => (
-        <Pressable
-          key={f.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${f.name}, ${f.subtitle}`}
-          onPress={() => router.push(`/faction/${f.id}`)}
-          className="min-h-touch justify-center rounded-2xl border border-border bg-surface px-4 py-3 active:opacity-80"
-        >
-          <Text variant="label">{f.name}</Text>
-          <Text variant="caption" tone="muted">
-            {f.subtitle}
-          </Text>
-        </Pressable>
-      ))}
-      <Card>
-        <Text variant="caption" tone="muted">
-          Creating and joining groups arrives in a later milestone.
-        </Text>
+        <Text tone="muted">Averages, wins and rounds from all your finished rounds.</Text>
+        <Button
+          label="View Standings"
+          variant="secondary"
+          onPress={() => router.push('/statistics/standings')}
+        />
       </Card>
     </Screen>
   );

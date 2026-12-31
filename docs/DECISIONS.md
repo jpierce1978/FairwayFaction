@@ -315,3 +315,35 @@ a second person in the statistics (D-49).
 `expo-speech` uses the phone's own voice, is free, and is part of Expo Go. "Read It to Me" closes the keyboard first, because dictation would
 otherwise type Bogey's own words. Reading stops when the words change. It never saves: Save is still a tap. If the phone has no voice or is
 in silent mode, the preview on screen is unaffected.
+
+## Saved groups
+
+**D-80 · A group's regular guests are kept in the group's settings.**
+`FactionMember` is only for accounts, and most regulars don't have one yet. `factions.settings.guests` lists each guest's id and when they
+were added; names stay on `guest_profiles`. This needs no local migration and no change to Supabase tables or security rules. **Limits, for
+the sync milestone:** two admins editing the same group on two phones would overwrite each other's roster, and the cloud lets another
+member see a guest only through a round they share. A `faction_guests` table with its own policies would fix both; that needs the owner's
+approval.
+
+**D-81 · Creating a group asks for a name, who plays, and optionally a home course.**
+UX_SPEC §8 also asks for visibility. Joining by invite is not built, so the choice would do nothing: groups are saved `PRIVATE`, and
+choosing arrives with invites. The creator is the group's `ADMIN`. Two of a golfer's groups can't share a name, nor can two golfers in one
+group (D-34).
+
+**D-82 · Starting from a group prefills its usual round.**
+The course is the group's home course, or else the last one it played. Games come from its last round. Players are those from that round
+who are still in the group, plus anyone added since; visitors are left out. The first round starts with everyone. This stands in for
+`FactionRoundTemplate` until schedules exist: there is nothing to set up, and nothing separate to keep up to date. Teams are dealt again (D-31).
+
+**D-83 · Every round shows what it counts for, and that can be changed later.**
+Start Round and Results both say which group a round counts for, or none. Changing it touches no player or score. The organizer may change
+it, to a group they are allowed to start rounds for. Results can also save that round's golfers as a new group with the round already in it,
+so earlier rounds are not lost to a group made later.
+
+**D-84 · Group standings use only the group's rounds and rank only its current golfers.**
+Visitors are not ranked, but beating them still counts as a win. Someone taken off the roster drops out of the standings and returns with
+their history if added back. Tapping a golfer there shows only that group's rounds. Standings across all rounds stay as they were (D-47).
+
+**D-85 · Deleting a group keeps its rounds, scores and golfers.**
+Only the group and its standings go, after a second tap. The rounds count for no group from then on, as the cloud's `ON DELETE SET NULL`
+does too.

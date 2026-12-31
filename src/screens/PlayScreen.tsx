@@ -1,10 +1,16 @@
 import { useRouter } from 'expo-router';
-import { Button, Card, ErrorState, Screen, Text } from '@/components/ui';
+import { Button, Card, ErrorState, LinkRow, Screen, Text } from '@/components/ui';
+import { describeFaction, startableFactions } from '@/domains/factions/roster';
+import { useFactions } from '@/hooks/useFactions';
 import { useRoundsInProgress } from '@/hooks/useRoundsInProgress';
+
+/** Groups are listed with the latest to play first; the rest are one tap further, in Groups. */
+const GROUPS_SHOWN = 3;
 
 export function PlayScreen() {
   const router = useRouter();
   const { rounds, failed, reload } = useRoundsInProgress();
+  const groups = startableFactions(useFactions().factions).slice(0, GROUPS_SHOWN);
   return (
     <Screen>
       <Text variant="title" accessibilityRole="header">
@@ -23,6 +29,7 @@ export function PlayScreen() {
             ROUND IN PROGRESS
           </Text>
           <Text variant="heading">{round.courseName}</Text>
+          {round.factionName ? <Text>{round.factionName}</Text> : null}
           <Text tone="muted">
             {round.startedAt ? `${startedLabel(round.startedAt)} • ` : ''}
             {round.playerNames.join(', ')}
@@ -36,6 +43,15 @@ export function PlayScreen() {
       ))}
       <Card className="gap-3">
         <Text variant="heading">Start Round</Text>
+        {groups.map((details) => (
+          <LinkRow
+            key={details.faction.id}
+            title={details.faction.name}
+            detail={describeFaction(details)}
+            accessibilityLabel={`Start a round with ${details.faction.name}`}
+            onPress={() => router.push(`/start-round?faction=${details.faction.id}`)}
+          />
+        ))}
         <Text tone="muted">Pick the course, players and games, then keep score.</Text>
         <Button
           label="Start Round"

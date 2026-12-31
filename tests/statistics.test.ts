@@ -159,6 +159,7 @@ const past = (id: string, over: Record<string, number>, more: Partial<StatRound>
   ({
     id: asId<'RoundId'>(id),
     courseName: 'Course',
+    factionId: null,
     courseHoles: 18,
     playedAt: '2026-10-01T17:00:00.000Z',
     players: Object.entries(over).map(([name, strokes]) => ({

@@ -14,6 +14,7 @@ import { MIGRATIONS, runMigrations } from '@/infrastructure/database/sqlite';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
 import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
+import { FactionRepository } from '@/infrastructure/database/sqlite/repositories/factionRepository';
 import { ProfileRepository } from '@/infrastructure/database/sqlite/repositories/profileRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
@@ -41,6 +42,7 @@ export interface AppServices {
   syncService: SyncService;
   profiles: ProfileRepository;
   courses: CourseRepository;
+  factions: FactionRepository;
   rounds: RoundRepository;
   scores: ScoreRepository;
   awards: AwardRepository;
@@ -87,6 +89,7 @@ export async function createAppServices(): Promise<AppServices> {
     syncService,
     profiles: new ProfileRepository(db, mutationQueue),
     courses: new CourseRepository(db, mutationQueue, generateId),
+    factions: new FactionRepository(db, mutationQueue, generateId),
     rounds: new RoundRepository(db, mutationQueue, registry, generateId),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),
     awards: new AwardRepository(db, mutationQueue, deviceId, generateId),

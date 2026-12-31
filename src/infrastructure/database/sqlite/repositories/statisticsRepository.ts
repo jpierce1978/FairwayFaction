@@ -16,8 +16,14 @@ export class StatisticsRepository {
   async loadRounds(userId: UserId): Promise<StatRound[]> {
     const params = [userId, userId];
     const [rounds, players, tallies, putts, results] = await Promise.all([
-      this.db.all<{ id: string; course_name: string; course_holes: number; played_at: string }>(
-        `SELECT r.id, c.name AS course_name, COALESCE(r.started_at, r.completed_at) AS played_at,
+      this.db.all<{
+        id: string;
+        faction_id: string | null;
+        course_name: string;
+        course_holes: number;
+        played_at: string;
+      }>(
+        `SELECT r.id, r.faction_id, c.name AS course_name, COALESCE(r.started_at, r.completed_at) AS played_at,
            (SELECT COUNT(*) FROM holes h WHERE h.course_id = c.id) AS course_holes
          FROM rounds r
          JOIN courses c ON c.id = r.course_id
@@ -81,6 +87,7 @@ export class StatisticsRepository {
         r.id,
         {
           id: asId<'RoundId'>(r.id),
+          factionId: r.faction_id === null ? null : asId<'FactionId'>(r.faction_id),
           courseName: r.course_name,
           courseHoles: r.course_holes,
           playedAt: r.played_at,
