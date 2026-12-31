@@ -7,6 +7,11 @@ import GameGuideRoute from '@/app/games/[gameId]';
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import RoundGamesRoute from '@/app/round/[roundId]/games';
 
+const mockServices = { db: {}, rounds: { listInProgress: async () => [] } };
+jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
+const mockAuth = { session: { user: { id: 'u' } } };
+jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
+
 const Empty = () => null;
 
 const routes = {

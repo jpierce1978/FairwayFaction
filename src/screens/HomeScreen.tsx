@@ -8,7 +8,7 @@ import { MOCK_ACTIVE_ROUND_ID } from '@/dev/mockData';
 /**
  * Home answers "What do I need to care about right now?" (UX_SPEC §11).
  * Layout and priority come from the HomeViewModel; this component holds no business logic.
- * Data is development mock data in Milestone 1.
+ * The active round is real; the rest is still development mock data.
  */
 export function HomeScreen() {
   const router = useRouter();
@@ -66,7 +66,7 @@ export function HomeScreen() {
             title="No rounds yet."
             message="Create a round or join a golf group to get started."
             actionLabel="Start Round"
-            onAction={() => router.push('/play')}
+            onAction={() => router.push('/start-round')}
           />
         </Card>
       )}

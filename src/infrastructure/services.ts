@@ -5,10 +5,15 @@ import type { AuthService } from '@/infrastructure/auth/authService';
 import { createSupabaseAuthService } from '@/infrastructure/auth/supabaseAuthService';
 import { readConfig, isSupabaseConfigured } from '@/infrastructure/config';
 import { openExpoDatabase } from '@/infrastructure/database/sqlite/expoAdapter';
-import { getOrCreateDeviceId } from '@/infrastructure/database/sqlite/deviceId';
+import {
+  getOrCreateDeviceId,
+  getOrCreateDevUserId,
+} from '@/infrastructure/database/sqlite/deviceId';
 import { MIGRATIONS, runMigrations } from '@/infrastructure/database/sqlite';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
+import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { ProfileRepository } from '@/infrastructure/database/sqlite/repositories/profileRepository';
+import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
 import { createSupabaseClient } from '@/infrastructure/database/supabase/client';
 import {
@@ -32,6 +37,8 @@ export interface AppServices {
   mutationQueue: MutationQueue;
   syncService: SyncService;
   profiles: ProfileRepository;
+  courses: CourseRepository;
+  rounds: RoundRepository;
   scores: ScoreRepository;
 }
 
@@ -50,8 +57,9 @@ export async function createAppServices(): Promise<AppServices> {
   const config = readConfig();
   const auth = isSupabaseConfigured(config)
     ? createSupabaseAuthService(createSupabaseClient(config))
-    : createDevAuthService(generateId);
+    : createDevAuthService((email) => getOrCreateDevUserId(db, email, generateId));
 
+  const registry = __DEV__ ? createDevelopmentRegistry() : createProductionRegistry();
   const mutationQueue = new MutationQueue({ deviceId, generateId });
   const syncService = new SyncService({
     db,
@@ -64,11 +72,13 @@ export async function createAppServices(): Promise<AppServices> {
     db,
     deviceId,
     auth,
-    registry: __DEV__ ? createDevelopmentRegistry() : createProductionRegistry(),
+    registry,
     entitlements: freeEntitlementService,
     mutationQueue,
     syncService,
     profiles: new ProfileRepository(db, mutationQueue),
+    courses: new CourseRepository(db, mutationQueue, generateId),
+    rounds: new RoundRepository(db, mutationQueue, registry),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),
   };
 }

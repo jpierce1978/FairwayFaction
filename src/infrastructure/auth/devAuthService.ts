@@ -3,11 +3,12 @@ import type { AuthResult, AuthService, AuthSession } from './authService';
 
 /**
  * In-memory stand-in used when Supabase env vars are absent so the app is runnable
- * in development. Sessions do NOT persist across launches. Never used in production
- * builds that have Supabase configured.
+ * in development. Sessions do NOT persist across launches, so `userIdFor` should return
+ * the same id for the same email: signing up again then reopens that person's saved rounds.
+ * Never used in production builds that have Supabase configured.
  */
 export function createDevAuthService(
-  generateId: () => string,
+  userIdFor: (email: string) => string | Promise<string>,
   now: () => string = () => new Date().toISOString(),
 ): AuthService {
   const accounts = new Map<string, { password: string; session: AuthSession }>();
@@ -51,7 +52,7 @@ export function createDevAuthService(
         };
       }
       const session: AuthSession = {
-        user: { id: asId<'UserId'>(generateId()) as UserId, email: key, createdAt: now() },
+        user: { id: asId<'UserId'>(await userIdFor(key)) as UserId, email: key, createdAt: now() },
       };
       accounts.set(key, { password, session });
       publish(session);

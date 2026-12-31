@@ -5,7 +5,7 @@ import { MOCK_ACTIVE_ROUND_ID } from './mockData';
 
 /**
  * DEVELOPMENT DATA ONLY. A made-up course and foursome behind Home's "Simulate active round",
- * so score entry can be tried before Start Round exists. Rows are inserted without queued
+ * so score entry can be tried without setting up a round. Rows are inserted without queued
  * mutations because the round itself must never sync.
  */
 const COURSE = 'dev-course';
@@ -18,6 +18,11 @@ const GUESTS = ['Paul', 'Leah', 'Enrique'];
 
 export function isPracticeRound(roundId: string): boolean {
   return __DEV__ && roundId === MOCK_ACTIVE_ROUND_ID;
+}
+
+/** Its round, course and guests stay out of real round setup, because they never sync. */
+export function isPracticeData(id: string): boolean {
+  return __DEV__ && (id === MOCK_ACTIVE_ROUND_ID || id.startsWith('dev-'));
 }
 
 /** Create the practice round once; scores already entered in it are kept. */

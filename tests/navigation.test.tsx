@@ -9,8 +9,16 @@ import GpsRoute from '@/app/round/[roundId]/gps';
 import RoundRoute from '@/app/round/[roundId]/round';
 import { View } from 'react-native';
 
-// These screens need app services (SQLite); the navigation shell test substitutes plain views.
-// The Score screen is covered by scoreScreen.test.tsx.
+// Screens that need more services than this are plain views here. Score is covered by
+// scoreScreen.test.tsx, and starting and returning to real rounds by startRoundFlow.test.tsx.
+const mockServices = {
+  db: {},
+  rounds: { listInProgress: async () => [] },
+};
+jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
+const mockAuth = { session: { user: { id: 'u' } } };
+jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
+
 const MeStub = () => <View testID="me-stub" />;
 const ScoreStub = () => <View testID="score-stub" />;
 

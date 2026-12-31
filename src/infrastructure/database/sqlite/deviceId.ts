@@ -19,3 +19,15 @@ export async function getOrCreateDeviceId(
   );
   return asId<'DeviceId'>(row!.value);
 }
+
+/** DEVELOPMENT AUTH ONLY: the same mock account keeps its rounds when the app is reopened. */
+export async function getOrCreateDevUserId(
+  db: SqlDatabase,
+  email: string,
+  generate: IdGenerator,
+): Promise<string> {
+  const key = `dev_user_id:${email}`;
+  await db.run('INSERT OR IGNORE INTO local_meta (key, value) VALUES (?, ?)', [key, generate()]);
+  const row = await db.get<{ value: string }>('SELECT value FROM local_meta WHERE key = ?', [key]);
+  return row!.value;
+}

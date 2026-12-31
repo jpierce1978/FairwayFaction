@@ -110,9 +110,23 @@ The App Store's Expo Go runs only the current SDK, so staying on 57 blocked free
 SDK 58 list. `@react-native/jest-preset` is now a direct dev dependency because `jest-expo` 58 requires it as a peer. Expect the
 same step for each new SDK while testing relies on Expo Go; SDK 59 is due in early January 2027.
 
-## Live Score
+## Milestone 2B
 
-D-23 and D-24 are used by the scoring engine branch.
+**D-23 · Totals games name a winner only when everyone has finished; missing scores are never zero.**
+Applies to `stroke-play`, `modified-stableford` and `best-ball`. Before that, standings and the summary show who leads, ranked by
+score to par (or points) over the holes each entrant has finished. A team hole is finished when every active member has a score,
+because a missing score could still be one of the lowest. A lone player or team gets a scorecard but no win. Withdrawn individuals are
+not ranked; a withdrawn team member's entered scores still count on the holes they finished, and the team stops waiting for them.
+
+**D-24 · Settings are explicit, gross only, and unknown settings are rejected.**
+Every setting is stored on the game instance, so a saved round keeps its own rules. Asking for net makes the game `INVALID` instead of
+quietly scoring gross. Front, back and overall are separate wins. The optional tiebreak is last 6, then 3, then 1 holes of the
+segment by hole number, dropping beaten entrants at each step; if still level, the tie is reported (D-10).
+Best Ball can add its counted balls (`COMBINED`) or play each ball as its own competition (`SEPARATE`). `SEPARATE` is the
+Saturday format: Front #1 is each team's lowest ball on every hole and Front #2 its second lowest, won independently, and the same on
+the back (confirmed in Bogey's comment on PR #6). It works by position, so teams of 3, 4 and 5 can play each other.
+
+## Live Score
 
 **D-25 · A score is shown as entered only after SQLite commits it, and changes save strictly in tap order.**
 No optimistic UI: the local write is fast, and a golfer must never see a score that was not saved. A failed save says which score,
@@ -135,5 +149,38 @@ There is no transport yet, and each attempt counts as a failure, so five would m
 phone but would not retry by itself). The screen says "Saved on this phone" and never claims a score is synced.
 
 **D-30 · Home's simulated round is a real local round in development builds.**
-`src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It exists because Start Round is not
-built, and it is unreachable in production builds.
+`src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It is for trying score entry without
+setting anything up. It is unreachable in production builds, and its course, guests and round never appear in Start Round or Play.
+
+## Start Round
+
+**D-31 · Start Round is one summary with every row editable, prefilled from the last round.**
+UX_SPEC §13.2 asks four questions and §14 asks for a summary; the summary covers both, because each row opens its own question and a
+repeat round is one tap. Course, players and games carry over. Teams and playing groups do not: they are dealt again. Choices live in
+memory until Start is tapped, so no `DRAFT` rounds are written. Group quick start from a template waits for groups to exist.
+
+**D-32 · Courses are typed in from the scorecard: a name and each hole's par.**
+There is no course data source yet (issue #4). Nothing is estimated: without a tee's real rating, slope and yardage the round has no
+tee and no hole handicaps, which gross scoring does not need. A saved course cannot be edited yet, because its pars are shared by every
+round played on it.
+
+**D-33 · A round starts whole or not at all.**
+`RoundRepository.startRound` re-checks the start rules, then writes the guests, round, players, teams and games with their queued
+mutations in one transaction, parents first. `course` and `hole` joined the synced entities. As with scores, sync is not triggered (D-29).
+
+**D-34 · Guests belong to whoever added them and are reused by name.**
+Typing a known guest's name picks that guest, so history does not split across copies. Two players with the same name cannot be in one
+round, because a scorecard could not tell them apart.
+
+**D-35 · Default split: foursomes as even as possible, and two teams (or one per foursome when there are more than eight players).**
+Five players are 3 and 2, never 4 and 1. Once arranged by hand, late changes only move the people who came or went. Team sizes are
+judged by the game (SCREEN_CONTRACTS §6), so its own message is what blocks Start.
+
+**D-36 · Games offer ready-made settings, and the round stores the full configuration.**
+`src/games/options.ts` lists them. A last round whose settings no longer match an option leaves that game out instead of swapping rules.
+
+**D-37 · Several rounds can be in progress.**
+Finish Round is not built, so an unfinished round must not block the next one. Home shows the newest; Play lists them all.
+
+**D-38 · The development auth mock gives the same email the same user id on that phone.**
+Sessions still end when the app closes, but signing up again with the same email reopens that person's rounds instead of orphaning them.

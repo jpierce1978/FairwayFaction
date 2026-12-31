@@ -34,7 +34,7 @@ export function Screen({
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName={`px-4 pb-8 gap-4 ${className}`}
-      contentContainerStyle={style}
+      contentContainerStyle={topInset ? style : { paddingTop: 16 }}
       keyboardShouldPersistTaps="handled"
     >
       {children}
