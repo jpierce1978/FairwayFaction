@@ -321,13 +321,18 @@ describe('Start Round', () => {
     const first = await open('/start-round/course');
     await fireEvent.changeText(await first.view.findByLabelText('Course name'), 'moore');
     expect(first.view.queryByRole('radio', { name: /Surrey/ })).toBeNull();
-    await press(first.view, 'radio', /^Moore Golf & Athletic Club, 18 holes • Pars from the club/);
+    await press(
+      first.view,
+      'radio',
+      /^Moore Golf & Athletic Club, 18 holes • Par 72. Pars from the club/,
+    );
     await first.view.unmount();
 
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course/);
     await press(view, 'radio', /^Moore/);
     expect(await view.findByText('18 holes • Par 72')).toBeTruthy();
+    expect(await db.all('SELECT id FROM courses')).toHaveLength(0);
     await press(view, 'button', 'Start Round');
     await view.findByText('Par 5');
     await view.unmount();

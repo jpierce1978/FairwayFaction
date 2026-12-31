@@ -11,6 +11,7 @@ import {
   type SavedCourse,
 } from '@/domains/courses/setup';
 import { buildRoundResults, buildRoundCheck, openMessages } from '@/domains/rounds/finish';
+import { scorecardText } from '@/domains/scoring/scorecardText';
 import { buildPersonStats, buildStandings, describeCard } from '@/domains/statistics/statistics';
 import {
   buildRound,
@@ -349,7 +350,11 @@ describe('saving a round', () => {
     expect(before.parsMissing).toBe(true);
     expect(before.players.map((p) => p.score)).toEqual(['38', '40']);
     expect(before.games[0]!.headline).toBe('JP wins (38)');
-    expect(before.games[0]!.lines).toEqual(['1. JP: 38', '2. Paul: 40']);
+    expect(before.games[0]!.boards[0]!.rows.map((r) => [r.name, r.score])).toEqual([
+      ['JP', '38'],
+      ['Paul', '40'],
+    ]);
+    expect(scorecardText((await loadRoundContext(db, roundId))!)).toContain('Par: ? ? ?');
     const unset = buildPersonStats(await statRounds(), USER)!;
     expect(unset).toMatchObject({ holesScored: 9, holesWithoutPar: 9, scoring: [], byPar: [] });
     expect(unset.lengths[0]).toMatchObject({ averageGross: 38, averageToPar: null });

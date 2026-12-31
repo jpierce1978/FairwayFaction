@@ -152,10 +152,10 @@ export const modifiedStablefordModule: GameModule<ModifiedStablefordConfig, Indi
           return gross === undefined ? [] : [{ gross, par: hole.par }];
         });
         const total = played.reduce((sum, h) => sum + h.gross, 0);
-        return `Gross ${STROKES.board(
+        return `Gross ${STROKES.board({
           total,
-          played.reduce((sum, h) => sum + h.gross - h.par, 0),
-        )}`;
+          rankValue: played.reduce((sum, h) => sum + h.gross - h.par, 0),
+        })}`;
       }),
     };
   },

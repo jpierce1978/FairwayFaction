@@ -7,6 +7,7 @@ import { describeSource } from '@/domains/courses/catalog';
 import {
   describeCourse,
   sameCourseName,
+  totalPar,
   validateCourseName,
   type SavedCourse,
 } from '@/domains/courses/setup';
@@ -84,7 +85,7 @@ function ChooseCourse({ state }: { state: StartRoundReady }) {
               key={entry.key}
               choose="one"
               title={entry.name}
-              detail={`${entry.pars.length} holes • ${describeSource(entry.key)}`}
+              detail={`${entry.pars.length} holes • Par ${totalPar(entry.pars)}. ${describeSource(entry.key)}`}
               selected={entry.key === setup.course?.course.catalogKey}
               onPress={() => {
                 state.pickReadyMade(entry);
