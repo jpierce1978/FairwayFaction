@@ -133,6 +133,11 @@ GameModule<TConfig, TState, TResult> {
 - UI/services ask `can(caps, 'round.edit')`; no `role === 'ADMIN'` checks. Server-side enforcement is RLS (§5).
 - Entitlements (paid features) are a separate seam (`EntitlementService`); RevenueCat is not integrated.
 
+### Actions
+
+Every change to scores, putts and points is a `RoundAction` from `domains/scoring/actions.ts`, saved by `saveRoundChanges` in one
+transaction: permission and "nothing changed since it was shown" are checked there, for taps and voice alike (DECISIONS D-79).
+
 ### Bogey (voice)
 
 `domains/voice` is pure: `scoreCommand` reads words, `scorePlan` turns them into a preview and a list of `RoundChange`s, and
@@ -161,6 +166,7 @@ and that nothing changed since the preview. `components/bogey/BogeyPanel` is the
 | `writeFlow`                                                                         | local-first score write, version bump on correction, rollback, write → context → recalculation                  |
 | `scoreEntry`                                                                        | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                       |
 | `scoreScreen`                                                                       | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                        |
+| `roundActions`                                                                      | whole rounds, 1 to 12 golfers, tapped and spoken, end with the same scores and standings; mixed undo            |
 | `scoreCommand`                                                                      | known sentences → scores, putts, points, holes and corrections, and what Bogey must ask about                   |
 | `scorePlan`                                                                         | Bogey's preview, saving whole or not at all, duplicates, changed scores, who may score, undo                    |
 | `setupCommand`                                                                      | known sentences → players, teams, groups and swaps                                                              |

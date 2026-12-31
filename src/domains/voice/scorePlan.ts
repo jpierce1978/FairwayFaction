@@ -1,7 +1,13 @@
 import type { GameAwards } from '@/domains/games/status';
 import { canScorePlayer, isRoundOpenForScoring, type Scorer } from '@/domains/scoring/access';
-import { findAward } from '@/domains/scoring/awards';
-import type { AwardChange, RoundChange, ScoreChange } from '@/domains/scoring/changes';
+import {
+  changeAward,
+  changesNothing,
+  changeScore,
+  removeScore,
+  type RoundAction,
+} from '@/domains/scoring/actions';
+import type { RoundChange } from '@/domains/scoring/changes';
 import { scoreName, sortedHoles, type ScoringGroup } from '@/domains/scoring/entry';
 import { formatPutts } from '@/domains/scoring/putts';
 import type { ScoreEvent } from '@/domains/scoring/types';
@@ -24,6 +30,21 @@ export interface PlanInput {
   group: ScoringGroup;
   holeId: HoleId;
   awards: readonly GameAwards[];
+}
+
+/** The confirmed command as one action, like a tap. Null while anything is still unclear. */
+export function commandAction(plan: ScorePlan): RoundAction | null {
+  if (!plan.canSave) return null;
+  const [only] = plan.lines;
+  const single = plan.changes.length === 1 && plan.lines.length === 1;
+  return {
+    changes: plan.changes,
+    saved: single
+      ? `${only!.title}, ${only!.detail}`
+      : `${plan.changes.length} ${plan.changes.length === 1 ? 'change' : 'changes'} saved`,
+    failed: 'Nothing was saved.',
+    undone: 'Those changes were undone',
+  };
 }
 
 /** Works out what a spoken command would change. Changes nothing itself. */
@@ -60,7 +81,8 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
     canScorePlayer(context.round, context.players, scorer, playerOf(id));
 
   const refused = new Set<string>();
-  const add = (line: PreviewLine, change: RoundChange, same: boolean) => {
+  const add = (line: PreviewLine, change: RoundChange) => {
+    const same = changesNothing(change);
     lines.push(same ? { ...line, was: 'already saved' } : line);
     if (!same) changes.push(change);
   };
@@ -84,7 +106,7 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
     const where = `Hole ${hole.holeNumber}`;
 
     if (entry.gross === null) {
-      add({ ...line, detail: `${where}: no score` }, { kind: 'score', key, was, next: null }, !was);
+      add({ ...line, detail: `${where}: no score` }, removeScore(context, key));
       return;
     }
     const { gross } = entry;
@@ -103,17 +125,10 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
       problems.push(`${name}, hole ${hole.holeNumber}: ${checked.issues[0]?.message}`);
       return;
     }
-    // As on the scorecard: putts left unsaid stay, unless they no longer fit the score.
-    const kept = was?.putts != null && was.putts < grossScore ? was.putts : null;
-    const putts = entry.putts === undefined ? kept : entry.putts;
-    const change: ScoreChange = { kind: 'score', key, was, next: { grossScore, putts } };
+    const change = changeScore(context, key, { grossScore, putts: entry.putts });
+    const putts = change.next?.putts ?? null;
     const detail = `${where}: ${grossScore} (${scoreName(grossScore, hole.par)})${putts === null ? '' : `, ${formatPutts(putts)}`}`;
-    const same =
-      was !== null &&
-      was.syncStatus !== 'CONFLICT' &&
-      was.grossScore === grossScore &&
-      was.putts === putts;
-    add({ ...line, detail }, change, same);
+    add({ ...line, detail }, change);
   };
   command.entries.forEach(planScore);
 
@@ -133,11 +148,11 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
     }
     const hole = holeOf(number);
     const key = { holeId: hole.id, scoringGroupId, kind };
-    const was = findAward(context.awards, key) ?? null;
     const nameOf = (id: string | null) =>
       context.players.find((p) => p.id === id)?.displayNameSnapshot ?? 'Nobody';
     const winner = playerId === null ? null : playerOf(playerId).id;
-    const change: AwardChange = { kind: 'award', key, was, next: { roundPlayerId: winner } };
+    const change = changeAward(context, key, winner);
+    const { was } = change;
     add(
       {
         key: `${kind}:${hole.id}:${scoringGroupId}`,
@@ -146,7 +161,6 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
         was: was && `was ${nameOf(was.roundPlayerId)}`,
       },
       change,
-      was !== null && was.roundPlayerId === winner,
     );
   }
 
