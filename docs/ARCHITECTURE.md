@@ -149,6 +149,7 @@ and that nothing changed since the preview. `components/bogey/BogeyPanel` is the
 `domains/courses/gps.ts` is the measuring math, `holeDistances.ts` decides what may be shown, and `mappedGreens.ts` holds the open map data.
 `LocationService` is the only door to `expo-location`. `useLiveLocation` listens only while the GPS tab is open and the app is in front;
 `CoursePointRepository` keeps the points a golfer marks. The selected hole lives in `RoundIdProvider`, so Score and GPS agree (DECISIONS D-90 to D-95).
+Shot tracking adds `domains/rounds/shotTracking.ts` (measuring), `clubs.ts` (club distances) and `ShotRepository` (D-96 to D-99).
 
 ## 8. App shell and auth
 
@@ -184,6 +185,8 @@ and that nothing changed since the preview. `components/bogey/BogeyPanel` is the
 | `statisticsFlow`                                                                    | Statistics, Standings and golfer screens on real SQLite, from Me and Groups, empty and failed states            |
 | `gps`, `holeDistances`                                                              | distance math, signal limits, clock differences, mapped greens, a golfer's own marks                            |
 | `gpsScreen`                                                                         | the GPS tab on real SQLite with a simulated phone: permission, signal, marking, 18 holes offline                |
+| `shotTracking`, `clubs`                                                             | shot distance and accuracy rules, typical distance per club                                                     |
+| `shotsFlow`                                                                         | tracking, correcting and undoing shots offline on real SQLite, and My Bag                                       |
 | `domainValidation`                                                                  | auth/profile/faction/score/player/team/round-start rules                                                        |
 | `gameRegistry`                                                                      | registry semantics, engine isolation + determinism, sample module                                               |
 | `games`                                                                             | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings  |
@@ -199,5 +202,5 @@ and that nothing changed since the preview. `components/bogey/BogeyPanel` is the
   lint, Metro bundle, component/navigation tests, and a web render of the error state.
 - The Supabase RLS suite runs on PGlite with `auth.users`/`auth.uid()`/roles stubbed; it is strong evidence, not a substitute for
   `supabase db reset` against the real stack.
-- No cloud transport, no pull sync, no real-time, no settlement, no hole map or shot tracking, no payments/RevenueCat/GHIN/push.
+- No cloud transport, no pull sync, no real-time, no settlement, no hole map, no payments/RevenueCat/GHIN/push.
 - Web is intentionally unsupported (expo-sqlite web is experimental).

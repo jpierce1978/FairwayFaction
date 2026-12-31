@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { HoleStep } from '@/components/round/HoleStep';
+import { SavedNotice } from '@/components/round/SavedNotice';
+import { HoleShotsCard, ShotInPlayCard } from '@/components/round/ShotCards';
 import { Button, Card, Screen, StatusPill, Text } from '@/components/ui';
 import type { LocationFix } from '@/domains/courses/gps';
 import {
@@ -22,7 +24,11 @@ import {
 } from '@/domains/courses/mappedGreens';
 import type { Hole } from '@/domains/courses/types';
 import { defaultGroup, resumeHole, scoringGroups, sortedHoles } from '@/domains/scoring/entry';
+import { isPracticeRound } from '@/dev/practiceRound';
+import { isRoundOpenForScoring } from '@/domains/scoring/access';
 import { useCoursePoints } from '@/hooks/useCoursePoints';
+import { useSaves } from '@/hooks/useSaves';
+import { useShots } from '@/hooks/useShots';
 import { useLiveLocation, type LiveLocation } from '@/hooks/useLiveLocation';
 import type { RoundContext } from '@/games/core/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -84,7 +90,17 @@ function HoleGps({
 }) {
   const router = useRouter();
   const { course } = context;
-  const points = useCoursePoints(course);
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const player = context.players.find((p) => p.userId === userId && p.status === 'ACTIVE');
+  // Only the golfer's own shots, and only while the round is really being played.
+  const me =
+    userId && player && isRoundOpenForScoring(context.round) && !isPracticeRound(context.round.id)
+      ? { userId, roundId: context.round.id, playerId: player.id }
+      : null;
+  const saves = useSaves();
+  const points = useCoursePoints(course, saves);
+  const shots = useShots(me, saves);
   const { live, now, turnOn, retry } = useLiveLocation();
   const [marking, setMarking] = useState(false);
 
@@ -93,6 +109,9 @@ function HoleGps({
   const marked = points.marked.filter((p) => p.holeId === hole.id);
   const distances = measureHole(signal, marked, points.mapped?.greens[hole.holeNumber - 1] ?? null);
   const usesMap = GREEN_KINDS.some((kind) => distances.green[kind].source === 'MAP');
+  const { inPlay } = shots;
+  const shotHole = context.holes.find((h) => h.id === inPlay?.context.holeId);
+  const holeShots = shots.saved.filter((s) => s.shot.context.holeId === hole.id);
   const nearby = signal.at && !points.mapped ? mappedCourseNear(course, signal.at) : null;
 
   return (
@@ -120,6 +139,20 @@ function HoleGps({
           </Card>
         ) : null}
 
+        {/* First, so the clubs are in reach without scrolling. */}
+        {inPlay && shotHole ? (
+          <ShotInPlayCard
+            result={fix && shots.measure(hole.id, fix, now)}
+            startedOn={shotHole.holeNumber}
+            isThisHole={shotHole.id === hole.id}
+            bag={shots.bag}
+            onPick={(club) => {
+              if (fix) shots.finish(hole.id, fix, club, now);
+            }}
+            onGoToHole={() => onGoToHole(shotHole.id)}
+            onCancel={shots.cancel}
+          />
+        ) : null}
         {distances.hasPoints ? <GreenCard green={distances.green} /> : null}
         {distances.isAway ? (
           <Text tone="muted">
@@ -142,6 +175,10 @@ function HoleGps({
               </View>
             ))}
           </Card>
+        ) : null}
+
+        {holeShots.length > 0 ? (
+          <HoleShotsCard shots={holeShots} bag={shots.bag} corrections={shots} />
         ) : null}
 
         {nearby ? (
@@ -190,30 +227,29 @@ function HoleGps({
       </ScrollView>
 
       <View className="gap-2 border-t border-border bg-surface px-4 py-2">
-        {points.saveError ? (
-          <Text tone="danger" accessibilityRole="alert">
-            {points.saveError}
-          </Text>
-        ) : null}
-        {points.lastSaved ? (
-          <View className="flex-row items-center justify-between gap-2">
-            <View className="flex-1" accessibilityLiveRegion="polite">
-              <Text variant="label">{points.lastSaved}</Text>
-              <Text variant="caption" tone="muted">
-                Saved on this phone
-              </Text>
-            </View>
-            <Button label="Undo" variant="ghost" onPress={points.undo} />
-          </View>
-        ) : null}
-        <Button
-          label="Enter Score"
-          variant="secondary"
-          onPress={() => {
-            onGoToHole(hole.id);
-            router.navigate(`/round/${context.round.id}/score`);
-          }}
-        />
+        <SavedNotice saves={saves} />
+        <View className="flex-row gap-2">
+          {me && live.status === 'on' && shots.status === 'ready' && !shots.inPlay ? (
+            <Button
+              label="Track Shot"
+              className="flex-1"
+              disabled={signal.quality !== 'good'}
+              accessibilityHint="Tap at your ball before you hit"
+              onPress={() => {
+                if (fix) shots.start(hole.id, fix, now);
+              }}
+            />
+          ) : null}
+          <Button
+            label="Enter Score"
+            className="flex-1"
+            variant="secondary"
+            onPress={() => {
+              onGoToHole(hole.id);
+              router.navigate(`/round/${context.round.id}/score`);
+            }}
+          />
+        </View>
       </View>
     </Screen>
   );
@@ -224,15 +260,18 @@ const spoken = (name: string, yards: number | null) =>
 
 /** The center is the number most golfers want, so it is by far the largest. */
 function GreenCard({ green }: { green: Record<(typeof GREEN_KINDS)[number], GreenDistance> }) {
+  // Three wide numbers overlap at full size on a narrow phone.
+  const narrow = useWindowDimensions().width < 390;
+  const [center, edge] = narrow ? [60, 32] : [76, 40];
   return (
     <Card className="gap-1">
       <Text variant="label" tone="muted" className="text-center">
         YARDS TO THE GREEN
       </Text>
       <View className="flex-row items-end justify-between">
-        <GreenNumber distance={green.FRONT} label="Front" size={40} />
-        <GreenNumber distance={green.CENTER} label="Center" size={76} />
-        <GreenNumber distance={green.BACK} label="Back" size={40} />
+        <GreenNumber distance={green.FRONT} label="Front" size={edge} />
+        <GreenNumber distance={green.CENTER} label="Center" size={center} />
+        <GreenNumber distance={green.BACK} label="Back" size={edge} />
       </View>
     </Card>
   );

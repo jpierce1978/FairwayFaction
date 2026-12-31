@@ -4,23 +4,16 @@ import { mappedCourseFor, type MappedCourse } from '@/domains/courses/mappedGree
 import type { Course } from '@/domains/courses/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { useServices } from '@/providers/ServicesProvider';
-import { confirmHaptic } from '@/utils/haptics';
-
-interface Saved {
-  text: string;
-  undo: () => Promise<void>;
-}
+import type { Saved, Saves } from './useSaves';
 
 /** Points on a course, from the golfer and from open map data. Changes are saved before they show. */
-export function useCoursePoints(course: Course) {
+export function useCoursePoints(course: Course, saves: Saves) {
   const { coursePoints } = useServices();
   const { session } = useAuth();
   const userId = session?.user.id;
   const [marked, setMarked] = useState<CoursePoint[]>([]);
   const [mapped, setMapped] = useState<MappedCourse | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [lastSaved, setLastSaved] = useState<Saved | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const { id, name, numberOfHoles, catalogKey } = course;
 
   const load = useCallback(async () => {
@@ -40,25 +33,12 @@ export function useCoursePoints(course: Course) {
     void load();
   }, [load]);
 
-  /** `work` saves the change and answers with what the golfer is told, if anything. */
-  const change = async (work: () => Promise<Saved | null>) => {
-    try {
-      setLastSaved(await work());
-      setSaveError(null);
-      confirmHaptic();
-    } catch {
-      setSaveError("Couldn't save that. Please try again.");
-      return;
-    }
-    await load();
-  };
+  const change = (work: () => Promise<Saved | null>) => saves.run(work, load);
 
   return {
     status,
     marked,
     mapped,
-    saveError,
-    lastSaved: lastSaved?.text ?? null,
     reload: () => void load(),
     /** `text` is what the golfer is told, e.g. "Bunker marked on hole 4". */
     mark: (input: Parameters<typeof coursePoints.mark>[0], text: string) => {
@@ -66,7 +46,7 @@ export function useCoursePoints(course: Course) {
       const replaced = isGreenKind(input.kind)
         ? marked.find((p) => p.holeId === input.holeId && p.kind === input.kind)
         : undefined;
-      void change(async () => {
+      change(async () => {
         const point = await coursePoints.mark(input, userId);
         const undo = () =>
           replaced ? coursePoints.save(replaced, userId) : coursePoints.remove(point.id);
@@ -75,20 +55,13 @@ export function useCoursePoints(course: Course) {
     },
     remove: (point: CoursePoint, text: string) => {
       if (!userId) return;
-      void change(async () => {
+      change(async () => {
         await coursePoints.remove(point.id);
         return { text, undo: () => coursePoints.save(point, userId) };
       });
     },
-    undo: () => {
-      if (!lastSaved) return;
-      void change(async () => {
-        await lastSaved.undo();
-        return null;
-      });
-    },
     chooseMap: (choice: string) =>
-      void change(async () => {
+      change(async () => {
         await coursePoints.chooseMap(id, choice);
         return null;
       }),

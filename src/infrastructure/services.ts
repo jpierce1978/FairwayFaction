@@ -19,6 +19,7 @@ import { FactionRepository } from '@/infrastructure/database/sqlite/repositories
 import { ProfileRepository } from '@/infrastructure/database/sqlite/repositories/profileRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
+import { ShotRepository } from '@/infrastructure/database/sqlite/repositories/shotRepository';
 import { StatisticsRepository } from '@/infrastructure/database/sqlite/repositories/statisticsRepository';
 import { createSupabaseClient } from '@/infrastructure/database/supabase/client';
 import {
@@ -47,6 +48,7 @@ export interface AppServices {
   courses: CourseRepository;
   factions: FactionRepository;
   coursePoints: CoursePointRepository;
+  shots: ShotRepository;
   location: LocationService;
   rounds: RoundRepository;
   scores: ScoreRepository;
@@ -96,6 +98,7 @@ export async function createAppServices(): Promise<AppServices> {
     courses: new CourseRepository(db, mutationQueue, generateId),
     factions: new FactionRepository(db, mutationQueue, generateId),
     coursePoints: new CoursePointRepository(db, generateId),
+    shots: new ShotRepository(db, generateId),
     location: expoLocationService,
     rounds: new RoundRepository(db, mutationQueue, registry, generateId),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),

@@ -6,7 +6,7 @@ persistent groups ("Factions"), recurring rounds, fast offline-first score entry
 **Status: Milestone 1 (foundation), plus Start Round, offline Live Score entry, scoring engines, Finish Round and statistics.** Navigation shell, auth foundation,
 local SQLite + migrations, Supabase schema + RLS, domain models, permissions, game-module architecture, sync queue, and tests. Games you can
 play, alone or together in one round: Stroke Play, Modified Stableford, Team Best Ball (gross only) and Bingo Bango Bongo. Putts are optional. The GPS tab
-shows distances to the green, using open map data or points the golfer marks. More games, payments and cloud sync are later milestones.
+shows distances to the green, using open map data or points the golfer marks, and tracks shots for typical club distances in Me → My Bag. More games, payments and cloud sync are later milestones.
 
 ```bash
 npm install
