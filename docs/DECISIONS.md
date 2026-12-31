@@ -316,6 +316,33 @@ a second person in the statistics (D-49).
 otherwise type Bogey's own words. Reading stops when the words change. It never saves: Save is still a tap. If the phone has no voice or is
 in silent mode, the preview on screen is unaffected.
 
+## GPS
+
+**D-90 · GPS never holds up scoring, and runs only while its tab is open.**
+The phone's permission question appears only after "Turn On GPS". Listening stops on leaving the tab or the app, to save the battery over a
+four-hour round. Nothing asks for background location. Score and GPS share one selected hole, whichever tab changed it.
+
+**D-91 · A distance says how good it is, or is not shown.**
+Up to 10 m of reported error counts as good, 10 to 25 m is shown as approximate, and anything worse, unknown or older than 15 seconds shows no
+number. A position dated up to 15 seconds ahead is a clock difference, not an old position. The limits come from reading, not from a course, and
+should be tuned there. `gps.ts` is the file from PR #5 unchanged; the stricter rules sit on top in `holeDistances.ts`.
+
+**D-92 · Green points come from open map data or from the golfer, never from a guess.**
+`mappedGreens.ts` has Surrey Hills and Moore, copied unchanged from PR #16. It is a derived database under ODbL 1.0, separate from the code's
+license, and the screen shows the attribution. The points have not been checked on the course, and the screen says that too. On any other
+course a golfer stands on the green and marks it, which needs no map, connection or paid service. A golfer's own mark beats the map. A
+missing front or back stays blank. A course is matched by name; one typed in under another name is offered the map when the golfer is there.
+
+**D-93 · Marked points stay on the phone.**
+`course_points` belongs to the course's holes, so later rounds there have them. They are where a person stood, so they are not queued for sync;
+sharing them needs its own decision. Marking needs a good position (D-91).
+
+**D-94 · Distances are straight lines on flat ground.**
+No slope, wind or pin position. A point more than 3 km away shows no number, since the golfer is not at the course.
+
+**D-95 · Not done: hole map, distance to any spot, shot tracking.**
+There are no tee, fairway or hazard outlines yet, so nothing is drawn. Bunkers and water have a distance once marked.
+
 ## Simulated rounds
 
 **D-110 · A change that could not be sent waits forever; only a rejected one stops.**
@@ -363,29 +390,10 @@ every change to storage that only the signed-in viewer can read. Opening takes t
 checked. A copy changed in another window is never overwritten. It is for testing: opening the page needs a signal, an open page does not.
 Phones with the installed app keep using expo-sqlite.
 
-## GPS
-
-**D-90 · GPS never holds up scoring, and runs only while its tab is open.**
-The phone's permission question appears only after "Turn On GPS". Listening stops on leaving the tab or the app, to save the battery over a
-four-hour round. Nothing asks for background location. Score and GPS share one selected hole, whichever tab changed it.
-
-**D-91 · A distance says how good it is, or is not shown.**
-Up to 10 m of reported error counts as good, 10 to 25 m is shown as approximate, and anything worse, unknown or older than 15 seconds shows no
-number. A position dated up to 15 seconds ahead is a clock difference, not an old position. The limits come from reading, not from a course, and
-should be tuned there. `gps.ts` is the file from PR #5 unchanged; the stricter rules sit on top in `holeDistances.ts`.
-
-**D-92 · Green points come from open map data or from the golfer, never from a guess.**
-`mappedGreens.ts` has Surrey Hills and Moore, copied unchanged from PR #16. It is a derived database under ODbL 1.0, separate from the code's
-license, and the screen shows the attribution. The points have not been checked on the course, and the screen says that too. On any other
-course a golfer stands on the green and marks it, which needs no map, connection or paid service. A golfer's own mark beats the map. A
-missing front or back stays blank. A course is matched by name; one typed in under another name is offered the map when the golfer is there.
-
-**D-93 · Marked points stay on the phone.**
-`course_points` belongs to the course's holes, so later rounds there have them. They are where a person stood, so they are not queued for sync;
-sharing them needs its own decision. Marking needs a good position (D-91).
-
-**D-94 · Distances are straight lines on flat ground.**
-No slope, wind or pin position. A point more than 3 km away shows no number, since the golfer is not at the course.
-
-**D-95 · Not done: hole map, distance to any spot, shot tracking.**
-There are no tee, fairway or hazard outlines yet, so nothing is drawn. Bunkers and water have a distance once marked.
+**D-79 · Taps, voice and undo share one set of actions.**
+`domains/scoring/actions.ts` turns what a golfer wants (enter, clear, putts, points, or a confirmed command) into a `RoundAction`: the
+changes, and the words for saved, not saved and undone. `saveRoundChanges` is the only way the app saves one. So a tap now gets the same
+checks as a spoken command: who may score is read again from the saved round (this replaces the exception in D-71), and a score that changed
+since it was shown is never overwritten. `tests/roundActions.test.ts` plays whole rounds both ways and expects the same scores, standings
+and results. A new way in, such as a native recognizer or a widget, should build a `RoundAction` and never call the repositories itself.
+Starting, finishing and reopening a round keep their own single entry points in `RoundRepository`, which already check again when saving.
