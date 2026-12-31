@@ -11,13 +11,15 @@ import {
   scoreName,
   scoringGroups,
 } from '@/domains/scoring/entry';
-import { createGameRegistry } from '@/games';
+import { createProductionRegistry, createGameRegistry } from '@/games';
 import type { GameModule, RoundContext } from '@/games/core/types';
-import { LOW_TOTAL_KEY, lowTotalModule } from '@/games/sample/lowTotal';
-import { ensurePracticeRound } from '@/dev/practiceRound';
-import { MOCK_ACTIVE_ROUND_ID } from '@/dev/mockData';
+import { LOW_TOTAL_KEY, lowTotalModule } from './helpers/lowTotal';
+import { seedOldPracticeRound } from './helpers/practiceRound';
+import { PRACTICE_ROUND_ID, updatePracticeRound } from '@/dev/practiceRound';
+import { buildRoundGames } from '@/domains/rounds/finish';
 import {
   loadFactionRole,
+  loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
@@ -312,16 +314,39 @@ describe('supporting data', () => {
     expect(await loadFactionRole(db, null, USER)).toBeNull();
   });
 
-  it('the practice round is created once, never queued, and follows the signed-in user', async () => {
+  it('an old practice round keeps its scores and is scored as Stroke Play', async () => {
     const db = await migratedDb();
-    await ensurePracticeRound(db, USER);
+    await updatePracticeRound(db, USER); // a phone without one gets none
+    expect(await db.all('SELECT id FROM rounds')).toEqual([]);
+
+    await seedOldPracticeRound(db, USER);
+    for (const [player, gross] of [
+      ['dev-player-0', 5],
+      ['dev-player-1', 4],
+    ] as const)
+      await db.run(
+        `INSERT INTO score_events (id, round_id, round_player_id, hole_id, gross_score, updated_at, updated_by, device_id)
+         VALUES (?, ?, ?, 'dev-hole-1', ?, 't', 'u', 'd')`,
+        [`s-${player}`, PRACTICE_ROUND_ID, player, gross],
+      );
+    const saved = await db.all('SELECT * FROM score_events ORDER BY id');
     const next = 'next-launch' as UserId;
-    await ensurePracticeRound(db, next);
-    const context = (await loadRoundContext(db, MOCK_ACTIVE_ROUND_ID))!;
-    expect(context.holes).toHaveLength(18);
-    expect(new Set(context.teeHoles.map((t) => t.handicapIndex)).size).toBe(18);
-    expect(context.players).toHaveLength(4);
+    await updatePracticeRound(db, next);
+    await updatePracticeRound(db, next);
+
+    expect(await db.all('SELECT * FROM score_events ORDER BY id')).toEqual(saved);
+    const context = (await loadRoundContext(db, PRACTICE_ROUND_ID))!;
     expect(scoringGroups(context, { userId: next, factionRole: null })[0]!.isMine).toBe(true);
+    const instances = await loadGameInstances(db, PRACTICE_ROUND_ID);
+    const [game, ...others] = buildRoundGames(createProductionRegistry(), context, instances);
+    expect(others).toEqual([]);
+    expect(game!.name).toBe('Stroke Play');
+    expect(game!.boards[0]!.rows.map((r) => [r.position, r.name, r.score])).toEqual([
+      ['1', 'Paul', '4 (E)'],
+      ['2', 'JP', '5 (+1)'],
+      [null, 'Leah', '–'],
+      [null, 'Enrique', '–'],
+    ]);
     expect(await db.all('SELECT id FROM local_mutations')).toEqual([]);
   });
 });

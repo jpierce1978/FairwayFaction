@@ -63,7 +63,7 @@ function claimOnlyTab(): Promise<void> {
   return owned;
 }
 
-/** Browser beta only (DECISIONS D-75). Phones use expoAdapter.ts and real SQLite files. */
+/** Browser beta only (DECISIONS D-100). Phones use expoAdapter.ts and real SQLite files. */
 export async function openExpoDatabase(): Promise<SqlDatabase> {
   await claimOnlyTab();
   const [sqlite, idb] = await Promise.all([initSqlJs(), openStore()]);

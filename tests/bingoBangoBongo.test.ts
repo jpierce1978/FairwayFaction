@@ -88,10 +88,10 @@ describe('Bingo Bango Bongo', () => {
     const { summary, results, completion } = play(
       nine(['a', 'b', 'c'], { 1: ['a', 'b', 'b'], 2: ['a', 'b', 'b'] }),
     );
-    expect(summary).toEqual({
-      headline: 'Bob wins (11 pts)',
-      lines: ['1. Bob: 11 pts', '2. Ann: 9 pts', '3. Cy: 7 pts'],
-    });
+    expect(summary.headline).toBe('Bob wins (11 pts)');
+    expect(
+      summary.boards[0]!.rows.map((r) => `${r.position} ${r.name} ${r.score} ${r.progress}`),
+    ).toEqual(['1 Bob 11 pts Final', '2 Ann 9 pts Final', '3 Cy 7 pts Final']);
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ winnerId: 'b', winnerType: 'PLAYER', unitCount: 1 });
     expect(completion).toEqual({ complete: true });
@@ -153,9 +153,18 @@ describe('Bingo Bango Bongo', () => {
       {},
       { players: four },
     );
-    expect(summary.lines).toEqual([
-      'Group 1: Ann wins (18 pts)',
-      'Group 2: Di leads (24 pts thru 9)',
+    expect(summary.boards.map((b) => [b.title, b.status])).toEqual([
+      ['Group 1', 'Ann wins (18 pts)'],
+      ['Group 2', 'Di leads (24 pts thru 9)'],
+    ]);
+    // Every group shows everyone in it, not only the leader.
+    expect(
+      summary.boards.flatMap((b) => b.rows.map((r) => [r.position, r.name, r.score, r.detail])),
+    ).toEqual([
+      ['1', 'Ann', '18 pts', 'Bingo 9 • Bango 9 • Bongo 0'],
+      ['2', 'Bob', '9 pts', 'Bingo 0 • Bango 0 • Bongo 9'],
+      ['1', 'Di', '24 pts', 'Bingo 8 • Bango 8 • Bongo 8'],
+      ['2', 'Cy', '1 pt', 'Bingo 1 • Bango 0 • Bongo 0'],
     ]);
     expect(results.map((r) => [r.winnerId, r.metadata.entrantIds])).toEqual([['a', ['a', 'b']]]);
     expect(completion).toMatchObject({

@@ -1,3 +1,4 @@
+import { createGameRegistry, createProductionRegistry, type GameRegistry } from '@/games';
 import { COMPLETE, incomplete } from '@/games/core/completion';
 import type { GameModule, RoundContext } from '@/games/core/types';
 import type { GameResultDraft } from '@/domains/games/types';
@@ -5,8 +6,7 @@ import { fromIssues, VALID, type ValidationIssue } from '@/types/validation';
 
 /**
  * SAMPLE ONLY. Proves the registry -> validate -> calculate -> completion path.
- * It is not a production golf game, is never offered to users, and is only
- * registered by createDevelopmentRegistry().
+ * It is not a golf game and is not part of the app: only tests register it.
  *
  * Rule: lowest gross total across all holes wins `unitsForWin` units.
  */
@@ -89,7 +89,7 @@ export const lowTotalModule: GameModule<LowTotalConfig, LowTotalState> = {
       : top.length > 1
         ? 'Tied for the lead'
         : 'No scores yet';
-    return { state, results, summary: { headline, lines: [] } };
+    return { state, results, summary: { headline, boards: [] } };
   },
 
   validateCompletion(context, config) {
@@ -112,4 +112,9 @@ export const lowTotalModule: GameModule<LowTotalConfig, LowTotalState> = {
 
 function nameOf(context: RoundContext, roundPlayerId: string): string {
   return context.players.find((p) => p.id === roundPlayerId)?.displayNameSnapshot ?? 'Unknown';
+}
+
+/** The app's games plus the sample. */
+export function createTestRegistry(): GameRegistry {
+  return createGameRegistry([...createProductionRegistry().list(), lowTotalModule]);
 }

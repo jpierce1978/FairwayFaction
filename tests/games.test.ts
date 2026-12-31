@@ -54,10 +54,10 @@ describe('Stroke Play', () => {
       { entrantId: 'jp', total: 74, rankValue: 2, position: 2 },
     ]);
     expect(results).toMatchObject([{ winnerId: 'paul', winnerType: 'PLAYER', unitCount: 5 }]);
-    expect(summary).toEqual({
-      headline: 'Paul wins (71, -1)',
-      lines: ['1. Paul: 71, -1', '2. JP: 74, +2'],
-    });
+    expect(summary.headline).toBe('Paul wins (71, -1)');
+    expect(
+      summary.boards[0]!.rows.map((r) => `${r.position} ${r.name} ${r.score} ${r.progress}`),
+    ).toEqual(['1 Paul 71 (-1) Final', '2 JP 74 (+2) Final']);
     expect(strokePlayModule.validateCompletion(context, config)).toEqual({ complete: true });
   });
 
