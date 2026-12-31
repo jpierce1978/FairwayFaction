@@ -1,7 +1,7 @@
 import {
   backedUpStore,
   type BackupState,
-  type CopyStore,
+  type BackupStore,
   type SavedFile,
 } from '@/infrastructure/database/sqlite/backedUpStore';
 
@@ -11,6 +11,7 @@ function memory(start: SavedFile | null = null) {
   const kept = {
     copy: start,
     down: false,
+    peek: () => kept.read(),
     read: async () => {
       if (kept.down) throw new Error('no signal');
       return kept.copy;
@@ -20,7 +21,7 @@ function memory(start: SavedFile | null = null) {
       kept.copy = copy;
     },
   };
-  return kept satisfies CopyStore;
+  return kept satisfies BackupStore;
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const quick = { patienceMs: 10, retryMs: 1 };

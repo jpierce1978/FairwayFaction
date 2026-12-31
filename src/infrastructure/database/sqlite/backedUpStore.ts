@@ -14,6 +14,11 @@ export interface CopyStore {
   write(copy: SavedFile): Promise<void>;
 }
 
+export interface BackupStore extends CopyStore {
+  /** Which copy is stored, without fetching the file itself. */
+  peek(): Promise<Pick<SavedFile, 'rev' | 'by'> | null>;
+}
+
 /** `elsewhere`: a newer copy was backed up from another window or phone, so this one stopped. */
 export type BackupState = 'saved' | 'waiting' | 'elsewhere';
 
@@ -33,7 +38,7 @@ const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export function backedUpStore(
   local: CopyStore,
-  backup: CopyStore,
+  backup: BackupStore,
   { patienceMs = 4000, retryMs = 5000, onState = () => undefined }: Options = {},
 ): FileStore & { retryNow(): void } {
   /** Tells this page's own copies from another window's. New every time the app is opened. */
@@ -52,7 +57,7 @@ export function backedUpStore(
     while (newest && !stopped) {
       const copy = newest;
       try {
-        const there = await backup.read();
+        const there = await backup.peek();
         // With weak signal our own copy can arrive while its answer is lost, or land late.
         if (there && there.rev > base && there.by !== me) {
           stopped = true;

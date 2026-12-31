@@ -328,6 +328,12 @@ queues a `DELETE`.
 `tests/helpers/handScorer.ts` scores paper cards from the written rules and never imports from `src`, so the app is not checked against
 itself. Every random round has a seed, shown when it fails, that plays it again exactly.
 
+**D-82 · The browser build's backup is split into parts once it outgrows one document.**
+The hosting page refuses a document over 256 KiB, and the backup holds every round on the phone: one finished round takes about 72 KB for
+four golfers and 234 KB for sixteen. Up to 200,000 characters it stays one document. Beyond that the parts are saved first, under new names,
+and the main document names them last, so a save cut short leaves the previous copy whole. Replaced parts are deleted two minutes later,
+in case a save that timed out still lands and names them.
+
 ## Live standings and test builds
 
 **D-75 · The app creates no sample round and contains no sample game.**
