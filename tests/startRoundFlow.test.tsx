@@ -295,6 +295,26 @@ describe('Start Round', () => {
     await expect(courses.setPar(saved!.holes[0]!.id, 3)).rejects.toThrow('finished round');
   });
 
+  it.each([
+    [
+      /^Moore Golf & Athletic Club/,
+      '18 holes • Par 72',
+      [5, 3, 4, 3, 4, 4, 4, 5, 4, 5, 4, 3, 4, 3, 4, 5, 4, 4],
+    ],
+    [/^Surrey Hills/, '18 holes • Par 71', [4, 3, 5, 4, 5, 3, 4, 4, 4, 4, 4, 4, 3, 4, 4, 3, 4, 5]],
+  ])('fills in the pars of %s, once', async (name, detail, pars) => {
+    const { view, nav } = await open('/start-round');
+    await press(view, 'button', /^Course/);
+    await press(view, 'radio', name);
+    await waitFor(() => expect(nav).toHavePathname('/start-round'));
+    expect(await view.findByText(name)).toBeTruthy();
+    const holes = await db.all<{ par: number }>('SELECT par FROM holes ORDER BY hole_number');
+    expect(holes.map((h) => h.par)).toEqual(pars);
+    await press(view, 'button', /^Course/);
+    expect(view.getAllByRole('radio', { name })).toHaveLength(1);
+    expect(view.getByText(detail)).toBeTruthy();
+  });
+
   it('adds none of the names when one of them is already playing', async () => {
     const { view } = await open('/start-round/players');
     await fireEvent.changeText(await view.findByLabelText('Add guests'), 'Paul, jp');
@@ -308,7 +328,7 @@ describe('Start Round', () => {
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course: Choose a course/);
     expect(await view.findByText('Quick Round')).toBeTruthy();
-    expect(view.queryByRole('radio')).toBeNull();
+    expect(view.queryByText('YOUR COURSES')).toBeNull();
     await view.unmount();
     const play = await open('/play');
     expect(await play.view.findByText('Practice Round')).toBeTruthy(); // kept, but set apart
