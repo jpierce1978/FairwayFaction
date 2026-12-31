@@ -71,6 +71,7 @@ export function contextWith(over: Partial<RoundContext> = {}): RoundContext {
     teams: [],
     teamMembers: [],
     scores: [],
+    awards: [],
     ...over,
   };
 }

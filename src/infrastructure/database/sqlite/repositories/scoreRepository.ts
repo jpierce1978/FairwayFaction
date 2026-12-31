@@ -56,6 +56,7 @@ export function toScoreEvent(row: ScoreRow): ScoreEvent {
   };
 }
 
+/** A stat left out keeps what was saved before; null removes it. */
 export interface RecordScoreInput extends ScoreInput {
   roundId: RoundId;
   roundPlayerId: RoundPlayerId;
@@ -100,6 +101,9 @@ export class ScoreRepository {
       const now = this.clock();
       const id = existing?.id ?? this.generateId();
       const version = (existing?.version ?? 0) + 1;
+      const kept = existing ? toScoreEvent(existing) : null;
+      const { putts = kept?.putts ?? null, fairwayResult = kept?.fairwayResult ?? null } = input;
+      const { gir = kept?.gir ?? null, penalties = kept?.penalties ?? null } = input;
 
       await tx.run(
         `INSERT INTO score_events
@@ -108,10 +112,10 @@ export class ScoreRepository {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
          ON CONFLICT (round_player_id, hole_id) DO UPDATE SET
            gross_score = excluded.gross_score,
-           putts = COALESCE(excluded.putts, putts),
-           fairway_result = COALESCE(excluded.fairway_result, fairway_result),
-           gir = COALESCE(excluded.gir, gir),
-           penalties = COALESCE(excluded.penalties, penalties),
+           putts = excluded.putts,
+           fairway_result = excluded.fairway_result,
+           gir = excluded.gir,
+           penalties = excluded.penalties,
            updated_at = excluded.updated_at,
            updated_by = excluded.updated_by,
            device_id = excluded.device_id,
@@ -123,10 +127,11 @@ export class ScoreRepository {
           input.roundPlayerId,
           input.holeId,
           input.grossScore,
-          input.putts ?? null,
-          input.fairwayResult ?? null,
-          input.gir === undefined || input.gir === null ? null : input.gir ? 1 : 0,
-          input.penalties ?? null,
+          // Putts from an earlier, higher score may no longer fit; they are asked for again.
+          putts !== null && putts >= input.grossScore ? null : putts,
+          fairwayResult,
+          gir === null ? null : Number(gir),
+          penalties,
           existing?.metadata ?? '{}',
           now,
           input.updatedBy,
@@ -183,7 +188,7 @@ export class ScoreRepository {
 }
 
 /** Results are saved from these scores, so a finished round has to be reopened before they change. */
-async function assertOpen(tx: SqlExecutor, roundId: string): Promise<void> {
+export async function assertOpen(tx: SqlExecutor, roundId: string): Promise<void> {
   const round = await tx.get<{ status: RoundStatus }>('SELECT status FROM rounds WHERE id = ?', [
     roundId,
   ]);

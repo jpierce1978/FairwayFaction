@@ -3,10 +3,12 @@ import { useFocusEffect } from 'expo-router';
 import { useNetworkState } from 'expo-network';
 import { ensurePracticeRound, isPracticeRound } from '@/dev/practiceRound';
 import type { GameInstance } from '@/domains/games/types';
-import { buildGameStatus, type GameStatusLine } from '@/domains/games/status';
+import { awardsNeeded, buildGameStatus, type GameStatusLine } from '@/domains/games/status';
 import { canFinishRound } from '@/domains/rounds/finish';
 import { isRoundOpenForScoring, type Scorer } from '@/domains/scoring/access';
+import { findAward, type AwardKey, type HoleAward } from '@/domains/scoring/awards';
 import {
+  applyAward,
   applyScore,
   buildScoreEntry,
   defaultGroup,
@@ -15,6 +17,7 @@ import {
   type ScoreEntryViewModel,
   type ScoringGroup,
 } from '@/domains/scoring/entry';
+import { formatPutts, type PuttTracking } from '@/domains/scoring/putts';
 import type { ScoreEvent } from '@/domains/scoring/types';
 import type { RoundContext } from '@/games/core/types';
 import {
@@ -22,6 +25,7 @@ import {
   loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
+import { loadPuttTracking, savePuttTracking } from '@/infrastructure/database/sqlite/puttTracking';
 import { useAuth } from '@/providers/AuthProvider';
 import { useServices } from '@/providers/ServicesProvider';
 import type { HoleId, RoundId, RoundPlayerId } from '@/types/ids';
@@ -33,12 +37,19 @@ interface LoadedRound {
   scorer: Scorer;
 }
 
-interface UndoStep {
-  roundPlayerId: RoundPlayerId;
-  holeId: HoleId;
-  /** The score before the change; null when the hole was empty. */
-  previous: ScoreEvent | null;
-}
+type Where = { name: string; hole: number };
+
+type UndoStep =
+  | {
+      kind: 'score';
+      roundPlayerId: RoundPlayerId;
+      holeId: HoleId;
+      /** The score before the change; null when the hole was empty. */
+      previous: ScoreEvent | null;
+      /** What the golfer is told once it is back. */
+      undone: (where: Where) => string;
+    }
+  | { kind: 'award'; key: AwardKey; label: string; previous: HoleAward | null };
 
 export interface ScoreEntryReady {
   status: 'ready';
@@ -54,6 +65,14 @@ export interface ScoreEntryReady {
   saveError: string | null;
   recordScore(playerId: RoundPlayerId, gross: number): void;
   clearScore(playerId: RoundPlayerId): void;
+  /** Picking the number already shown removes it. */
+  pickPutts(playerId: RoundPlayerId, putts: number): void;
+  puttTracking: PuttTracking;
+  /** Whether the scorer is playing, so "me" means something. */
+  isPlaying: boolean;
+  trackPutts(value: PuttTracking): void;
+  /** Null records that nobody earned it. Picking the same answer again removes it. */
+  pickAward(key: AwardKey, label: string, playerId: RoundPlayerId | null): void;
   undo(): void;
   goToHole(holeId: HoleId): void;
   selectGroup(key: string): void;
@@ -68,13 +87,23 @@ export type ScoreEntryState =
   | { status: 'error'; retry(): void }
   | ScoreEntryReady;
 
+const scoreUndone = (previous: ScoreEvent | null, { name, hole }: Where) =>
+  previous
+    ? `${name}: back to ${previous.grossScore} on hole ${hole}`
+    : `${name}: hole ${hole} is empty again`;
+
+const puttsUndone = (previous: ScoreEvent | null, { name, hole }: Where) =>
+  previous?.putts == null
+    ? `${name}: putts removed on hole ${hole}`
+    : `${name}: back to ${formatPutts(previous.putts)} on hole ${hole}`;
+
 /**
  * Live Score state. Every change commits to SQLite before the UI shows it, and changes run
  * strictly one after another so quick taps are saved in the order they were made. Nothing
  * here waits for the network.
  */
 export function useScoreEntry(roundId: RoundId): ScoreEntryState {
-  const { db, scores, registry } = useServices();
+  const { db, scores, awards, registry } = useServices();
   const { session } = useAuth();
   const network = useNetworkState();
   const userId = session?.user.id ?? null;
@@ -86,6 +115,8 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
   const [undoSteps, setUndoSteps] = useState<UndoStep[]>([]);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const [puttTracking, setPuttTracking] = useState<PuttTracking>('OFF');
 
   // Latest committed values for queued work, which outlives the render that started it.
   const roundRef = useRef<LoadedRound | null>(null);
@@ -123,6 +154,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
           const group = defaultGroup(scoringGroups(context, scorer));
           setGroupKey(group?.key ?? null);
           setHoleId(resumeHole(context, group?.players ?? []));
+          setPuttTracking(await loadPuttTracking(db, userId));
         }
         commitRound({ context, instances, scorer });
         setLoad('ready');
@@ -136,13 +168,40 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
   // Other round tabs can change scores or games, so refresh whenever this one is shown.
   useFocusEffect(reload);
 
+  /** Shows a change once it is saved, or says that it wasn't. */
+  const settle = useCallback(
+    (
+      text: { saved: string; failed: string },
+      saving: Promise<RoundContext>,
+      step?: UndoStep,
+    ): Promise<boolean> =>
+      saving.then(
+        (context) => {
+          commitRound({ ...roundRef.current!, context });
+          if (step) commitUndo([...undoRef.current, step]);
+          setLastSaved(text.saved);
+          setSaveError(null);
+          confirmHaptic();
+          return true;
+        },
+        () => {
+          setSaveError(
+            `${text.failed} Your other scores are safe on this phone. Please try again.`,
+          );
+          return false;
+        },
+      ),
+    [commitRound, commitUndo],
+  );
+
   const write = useCallback(
     (
       playerId: RoundPlayerId,
       atHole: HoleId,
-      describe: (where: { name: string; hole: number }) => { saved: string; failed: string },
+      describe: (where: Where) => { saved: string; failed: string },
       save: () => Promise<ScoreEvent | null>,
-      isUndo = false,
+      /** Left out when this change is itself an undo. */
+      undone?: (previous: ScoreEvent | null, where: Where) => string,
     ): Promise<boolean> => {
       const current = roundRef.current!;
       const where = {
@@ -155,24 +214,18 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       const previous =
         current.context.scores.find((s) => s.roundPlayerId === playerId && s.holeId === atHole) ??
         null;
-      return save().then(
-        (saved) => {
-          commitRound({ ...current, context: applyScore(current.context, key, saved) });
-          if (!isUndo) commitUndo([...undoRef.current, { ...key, previous }]);
-          setLastSaved(text.saved);
-          setSaveError(null);
-          confirmHaptic();
-          return true;
-        },
-        () => {
-          setSaveError(
-            `${text.failed} Your other scores are safe on this phone. Please try again.`,
-          );
-          return false;
+      return settle(
+        text,
+        save().then((saved) => applyScore(current.context, key, saved)),
+        undone && {
+          kind: 'score',
+          ...key,
+          previous,
+          undone: (at) => undone(previous, at),
         },
       );
     },
-    [commitRound, commitUndo],
+    [settle],
   );
 
   const recordScore = useCallback(
@@ -203,6 +256,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
               grossScore: gross,
               updatedBy: userId,
             }),
+          scoreUndone,
         );
       });
     },
@@ -225,10 +279,104 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
             failed: `${name}'s score on hole ${hole} wasn't cleared.`,
           }),
           () => scores.clearScore(playerId, holeId).then(() => null),
+          scoreUndone,
         );
       });
     },
     [holeId, inOrder, scores, write],
+  );
+
+  const pickPutts = useCallback(
+    (playerId: RoundPlayerId, picked: number) => {
+      if (!holeId || !userId) return;
+      inOrder(async () => {
+        const score = roundRef.current?.context.scores.find(
+          (s) => s.roundPlayerId === playerId && s.holeId === holeId,
+        );
+        // The score may have been cleared or lowered by a tap that was saved just before this one.
+        if (!score || picked >= score.grossScore) return;
+        const putts = score.putts === picked ? null : picked;
+        await write(
+          playerId,
+          holeId,
+          ({ name, hole }) => ({
+            saved:
+              putts === null
+                ? `${name}: putts removed on hole ${hole}`
+                : `${name}: ${formatPutts(putts)} on hole ${hole}`,
+            failed: `${name}'s putts on hole ${hole} weren't saved.`,
+          }),
+          () =>
+            scores.recordScore({
+              roundId,
+              roundPlayerId: playerId,
+              holeId,
+              grossScore: score.grossScore,
+              putts,
+              updatedBy: userId,
+            }),
+          puttsUndone,
+        );
+      });
+    },
+    [holeId, inOrder, roundId, scores, userId, write],
+  );
+
+  const trackPutts = useCallback(
+    (value: PuttTracking) => {
+      if (!userId) return;
+      inOrder(async () => {
+        try {
+          await savePuttTracking(db, userId, value);
+          setPuttTracking(value);
+          setSaveError(null);
+        } catch {
+          setSaveError("Putt tracking wasn't changed. Your scores are safe on this phone.");
+        }
+      });
+    },
+    [db, inOrder, userId],
+  );
+
+  const writeAward = useCallback(
+    (key: AwardKey, label: string, playerId: RoundPlayerId | null | undefined, step?: UndoStep) => {
+      const { context } = roundRef.current!;
+      const hole = context.holes.find((h) => h.id === key.holeId)?.holeNumber ?? 0;
+      const name =
+        playerId === undefined
+          ? 'not picked'
+          : (context.players.find((p) => p.id === playerId)?.displayNameSnapshot ?? 'nobody');
+      const save =
+        playerId === undefined
+          ? awards.clearAward(roundId, key).then(() => null)
+          : awards.recordAward({ ...key, roundId, roundPlayerId: playerId, updatedBy: userId! });
+      return settle(
+        {
+          saved: `${label}: ${name} on hole ${hole}`,
+          failed: `${label} on hole ${hole} wasn't saved.`,
+        },
+        save.then((saved) => applyAward(context, key, saved)),
+        step,
+      );
+    },
+    [awards, roundId, settle, userId],
+  );
+
+  const pickAward = useCallback(
+    (key: AwardKey, label: string, playerId: RoundPlayerId | null) => {
+      if (!userId) return;
+      inOrder(async () => {
+        const previous = findAward(roundRef.current!.context.awards, key) ?? null;
+        const again = previous !== null && previous.roundPlayerId === playerId;
+        await writeAward(key, label, again ? undefined : playerId, {
+          kind: 'award',
+          key,
+          label,
+          previous,
+        });
+      });
+    },
+    [inOrder, userId, writeAward],
   );
 
   const undo = useCallback(() => {
@@ -236,35 +384,34 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     inOrder(async () => {
       const step = undoRef.current.at(-1);
       if (!step) return;
-      const { previous } = step;
-      const undone = await write(
-        step.roundPlayerId,
-        step.holeId,
-        ({ name, hole }) => ({
-          saved: previous
-            ? `${name}: back to ${previous.grossScore} on hole ${hole}`
-            : `${name}: hole ${hole} is empty again`,
-          failed: "Undo didn't work.",
-        }),
-        () =>
-          previous
-            ? scores.recordScore({
-                roundId,
-                roundPlayerId: step.roundPlayerId,
-                holeId: step.holeId,
-                grossScore: previous.grossScore,
-                putts: previous.putts,
-                fairwayResult: previous.fairwayResult,
-                gir: previous.gir,
-                penalties: previous.penalties,
-                updatedBy: userId,
-              })
-            : scores.clearScore(step.roundPlayerId, step.holeId).then(() => null),
-        true,
-      );
+      let undone: boolean;
+      if (step.kind === 'award') {
+        undone = await writeAward(step.key, step.label, step.previous?.roundPlayerId);
+      } else {
+        const { previous, roundPlayerId, holeId: atHole } = step;
+        undone = await write(
+          roundPlayerId,
+          atHole,
+          (where) => ({ saved: step.undone(where), failed: "Undo didn't work." }),
+          () =>
+            previous
+              ? scores.recordScore({
+                  roundId,
+                  roundPlayerId,
+                  holeId: atHole,
+                  grossScore: previous.grossScore,
+                  putts: previous.putts,
+                  fairwayResult: previous.fairwayResult,
+                  gir: previous.gir,
+                  penalties: previous.penalties,
+                  updatedBy: userId,
+                })
+              : scores.clearScore(roundPlayerId, atHole).then(() => null),
+        );
+      }
       if (undone) commitUndo(undoRef.current.slice(0, -1));
     });
-  }, [commitUndo, inOrder, roundId, scores, userId, write]);
+  }, [commitUndo, inOrder, roundId, scores, userId, write, writeAward]);
 
   const selectGroup = useCallback((key: string) => {
     const current = roundRef.current;
@@ -295,7 +442,12 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     if (!round || !holeId) return null;
     const groups = scoringGroups(round.context, round.scorer);
     const group = groups.find((g) => g.key === groupKey) ?? defaultGroup(groups);
-    const entry = group && buildScoreEntry(round.context, round.scorer, group, holeId);
+    const entry =
+      group &&
+      buildScoreEntry(round.context, round.scorer, group, holeId, {
+        puttTracking,
+        awards: awardsNeeded(registry, round.instances),
+      });
     if (!group || !entry) return null;
     const { context, scorer } = round;
     const everyGroupDone = groups.every(
@@ -306,8 +458,9 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       isRoundOpenForScoring(context.round) &&
       !isPracticeRound(context.round.id) &&
       canFinishRound(context.round, scorer.userId, scorer.factionRole);
-    return { groups, groupKey: group.key, entry, readyToFinish };
-  }, [groupKey, holeId, round]);
+    const isPlaying = context.players.some((p) => p.userId === scorer.userId);
+    return { groups, groupKey: group.key, entry, readyToFinish, isPlaying };
+  }, [groupKey, holeId, puttTracking, registry, round]);
 
   const games = useMemo(
     () => (round ? buildGameStatus(registry, round.context, round.instances) : []),
@@ -328,6 +481,10 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     saveError,
     recordScore,
     clearScore,
+    pickPutts,
+    puttTracking,
+    trackPutts,
+    pickAward,
     undo,
     goToHole: setHoleId,
     selectGroup,

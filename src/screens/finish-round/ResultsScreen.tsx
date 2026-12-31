@@ -85,9 +85,9 @@ function Results({ round }: { round: LoadedRound }) {
           <View key={player.id} className="flex-row items-center justify-between gap-3">
             <View className="flex-1">
               <Text variant="label">{player.name}</Text>
-              {player.note ? (
+              {player.note || player.putts ? (
                 <Text variant="caption" tone="muted">
-                  {player.note}
+                  {[player.note, player.putts].filter(Boolean).join(' • ')}
                 </Text>
               ) : null}
             </View>

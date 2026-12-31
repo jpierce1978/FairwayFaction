@@ -12,6 +12,7 @@ import {
 } from '@/infrastructure/database/sqlite/deviceId';
 import { MIGRATIONS, runMigrations } from '@/infrastructure/database/sqlite';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
+import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { ProfileRepository } from '@/infrastructure/database/sqlite/repositories/profileRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
@@ -42,6 +43,7 @@ export interface AppServices {
   courses: CourseRepository;
   rounds: RoundRepository;
   scores: ScoreRepository;
+  awards: AwardRepository;
   statistics: StatisticsRepository;
 }
 
@@ -87,6 +89,7 @@ export async function createAppServices(): Promise<AppServices> {
     courses: new CourseRepository(db, mutationQueue, generateId),
     rounds: new RoundRepository(db, mutationQueue, registry, generateId),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),
+    awards: new AwardRepository(db, mutationQueue, deviceId, generateId),
     statistics: new StatisticsRepository(db),
   };
 }

@@ -1,7 +1,29 @@
 import { calculateGames } from '@/games/core/engine';
 import type { GameRegistry } from '@/games/core/registry';
 import type { RoundContext } from '@/games/core/types';
+import type { AwardPrompt } from '@/domains/scoring/awards';
 import type { GameInstance } from './types';
+
+/** One game's extra questions for every hole, beside the strokes. */
+export interface GameAwards {
+  game: string;
+  prompts: readonly AwardPrompt[];
+}
+
+/** What the round's games need picked on each hole. An award two games share is asked for once. */
+export function awardsNeeded(
+  registry: GameRegistry,
+  instances: readonly GameInstance[],
+): GameAwards[] {
+  const asked = new Set<string>();
+  return instances.flatMap(({ gameDefinitionKey: key, gameDefinitionVersion: version }) => {
+    if (!registry.has(key, version)) return [];
+    const module = registry.get(key, version);
+    const prompts = (module.awards ?? []).filter((p) => !asked.has(p.kind));
+    prompts.forEach((p) => asked.add(p.kind));
+    return prompts.length > 0 ? [{ game: module.name, prompts }] : [];
+  });
+}
 
 /** One line of the game status strip (UX_SPEC §25). */
 export interface GameStatusLine {

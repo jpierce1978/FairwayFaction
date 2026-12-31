@@ -299,6 +299,7 @@ export function buildRound(
       teams,
       teamMembers,
       scores: [],
+      awards: [],
     },
     guests: setup.players.flatMap((p) =>
       p.guestProfileId

@@ -2,6 +2,7 @@ import type { CompletionValidation } from './completion';
 import type { Course, Hole, CourseTee, TeeHole } from '@/domains/courses/types';
 import type { GameResultDraft } from '@/domains/games/types';
 import type { Round, RoundPlayer, RoundTeam, RoundTeamMember } from '@/domains/rounds/types';
+import type { AwardPrompt, HoleAward } from '@/domains/scoring/awards';
 import type { ScoreEvent } from '@/domains/scoring/types';
 import type { ValidationResult } from '@/types/validation';
 
@@ -23,6 +24,8 @@ export interface RoundContext {
   teams: readonly RoundTeam[];
   teamMembers: readonly RoundTeamMember[];
   scores: readonly ScoreEvent[];
+  /** Hole awards that strokes cannot tell, for games that ask for them. */
+  awards: readonly HoleAward[];
 }
 
 /** Plain-language lines a module offers for UI display (the UI never computes these itself). */
@@ -52,6 +55,8 @@ export interface GameModule<
   readonly name: string;
   readonly description: string;
   readonly capabilities: readonly GameCapability[];
+  /** What this game needs picked on every hole besides strokes. Most games need nothing. */
+  readonly awards?: readonly AwardPrompt[];
 
   /** Narrow untrusted JSON (preset / stored instance) into TConfig, or explain why it is invalid. */
   validateConfiguration(context: RoundContext, config: unknown): ValidationResult;

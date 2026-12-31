@@ -1,4 +1,5 @@
 import type { SqlExecutor } from '../types';
+import { loadHoleAwards } from './awardRepository';
 import { toScoreEvent } from './scoreRepository';
 import type { RoundContext } from '@/games/core/types';
 import type { Course, CourseTee, Hole, TeeHole } from '@/domains/courses/types';
@@ -40,7 +41,7 @@ export async function loadRoundContext(
   ]);
   if (!courseRow) return null;
 
-  const [holes, tees, teeHoles, players, teams, members, scores] = await Promise.all([
+  const [holes, tees, teeHoles, players, teams, members, scores, awards] = await Promise.all([
     db.all<Row>('SELECT * FROM holes WHERE course_id = ? ORDER BY hole_number', [s(courseRow.id)]),
     db.all<Row>('SELECT * FROM course_tees WHERE course_id = ?', [s(courseRow.id)]),
     db.all<Row>(
@@ -58,6 +59,7 @@ export async function loadRoundContext(
       [roundId],
     ),
     db.all<Row>('SELECT * FROM score_events WHERE round_id = ?', [roundId]),
+    loadHoleAwards(db, roundId),
   ]);
 
   const round: Round = {
@@ -141,6 +143,7 @@ export async function loadRoundContext(
       roundPlayerId: asId<'RoundPlayerId'>(s(m.round_player_id)) as RoundPlayerId,
     })),
     scores: scores.map((r) => toScoreEvent(r as unknown as Parameters<typeof toScoreEvent>[0])),
+    awards,
   };
 }
 

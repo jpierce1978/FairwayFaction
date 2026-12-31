@@ -124,7 +124,7 @@ function Check({ round, reload }: { round: LoadedRound; reload: () => void }) {
           {check.clean ? null : (
             <Text tone="muted">
               {fixable
-                ? 'You can finish anyway. Missing scores stay empty, and nothing is made up.'
+                ? 'You can finish anyway. What is missing stays empty, and nothing is made up.'
                 : 'You can finish now. Nothing is decided for you.'}
             </Text>
           )}
@@ -174,8 +174,8 @@ function CheckRow({ item, onFix }: { item: RoundCheckItem; onFix: (target: Score
       </View>
       {fix ? (
         <Button
-          label="Enter Scores"
-          accessibilityLabel={`Enter scores. ${item.message}`}
+          label={item.fixLabel ?? 'Enter Scores'}
+          accessibilityLabel={`${item.fixLabel ?? 'Enter scores'}. ${item.message}`}
           onPress={() => onFix(fix)}
         />
       ) : null}

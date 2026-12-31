@@ -15,7 +15,7 @@ export class StatisticsRepository {
   /** Newest first. */
   async loadRounds(userId: UserId): Promise<StatRound[]> {
     const params = [userId, userId];
-    const [rounds, players, tallies, results] = await Promise.all([
+    const [rounds, players, tallies, putts, results] = await Promise.all([
       this.db.all<{ id: string; course_name: string; course_holes: number; played_at: string }>(
         `SELECT r.id, c.name AS course_name, COALESCE(r.started_at, r.completed_at) AS played_at,
            (SELECT COUNT(*) FROM holes h WHERE h.course_id = c.id) AS course_holes
@@ -50,13 +50,24 @@ export class StatisticsRepository {
          GROUP BY s.round_player_id, h.par, s.gross_score`,
         params,
       ),
+      this.db.all<{ round_player_id: string; putts: number; count: number }>(
+        `SELECT s.round_player_id, s.putts, COUNT(*) AS count
+         FROM score_events s
+         JOIN rounds r ON r.id = s.round_id
+         JOIN holes h ON h.id = s.hole_id AND h.course_id = r.course_id
+         WHERE s.putts IS NOT NULL AND s.round_id IN (${VISIBLE_ROUNDS})
+         GROUP BY s.round_player_id, s.putts`,
+        params,
+      ),
       this.db.all<{
         round_id: string;
         game_key: string;
         winner_type: StatResult['winnerType'];
         winner_id: string;
+        entrant_ids: string | null;
       }>(
-        `SELECT i.round_id, i.game_definition_key AS game_key, g.winner_type, g.winner_id
+        `SELECT i.round_id, i.game_definition_key AS game_key, g.winner_type, g.winner_id,
+           json_extract(g.metadata, '$.entrantIds') AS entrant_ids
          FROM game_results g
          JOIN game_instances i ON i.id = g.game_instance_id
          WHERE i.round_id IN (${VISIBLE_ROUNDS})
@@ -87,17 +98,21 @@ export class StatisticsRepository {
         teamId: p.team_id,
         withdrawn: p.status === 'WITHDRAWN',
         holes: [],
+        putts: [],
       };
       byPlayer.set(p.id, player);
       byRound.get(p.round_id)?.players.push(player);
     }
     for (const { round_player_id, ...tally } of tallies)
       byPlayer.get(round_player_id)?.holes.push(tally);
+    for (const { round_player_id, ...tally } of putts)
+      byPlayer.get(round_player_id)?.putts.push(tally);
     for (const r of results)
       byRound.get(r.round_id)?.results.push({
         gameKey: r.game_key,
         winnerType: r.winner_type,
         winnerId: r.winner_id,
+        entrantIds: r.entrant_ids === null ? null : (JSON.parse(r.entrant_ids) as string[]),
       });
     return [...byRound.values()];
   }

@@ -83,6 +83,20 @@ describe('local-first score write path', () => {
     expect(await queue.list(db)).toHaveLength(2);
   });
 
+  it('tells a stat left out from one removed, and drops putts a lower score has no room for', async () => {
+    const { scores } = await setup();
+    await scores.recordScore(score(PLAYER_JP, HOLE_1, 5, { putts: 3, penalties: 1 }));
+    expect(await scores.recordScore(score(PLAYER_JP, HOLE_1, 5, { putts: null }))).toMatchObject({
+      putts: null,
+      penalties: 1,
+    });
+    await scores.recordScore(score(PLAYER_JP, HOLE_1, 5, { putts: 3 }));
+    expect((await scores.recordScore(score(PLAYER_JP, HOLE_1, 3))).putts).toBeNull();
+    await expect(
+      scores.recordScore(score(PLAYER_JP, HOLE_1, 3, { putts: 3 })),
+    ).rejects.toBeInstanceOf(InvalidScoreError);
+  });
+
   it('rejects invalid scores without touching the database or queue', async () => {
     const { db, queue, scores } = await setup();
     await expect(scores.recordScore(score(PLAYER_JP, HOLE_1, 0))).rejects.toBeInstanceOf(

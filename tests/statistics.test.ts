@@ -167,6 +167,7 @@ const past = (id: string, over: Record<string, number>, more: Partial<StatRound>
       name,
       teamId: null,
       withdrawn: false,
+      putts: [],
       holes: [
         { par: 4, strokes: 4, count: 17 },
         { par: 4, strokes: 4 + strokes, count: 1 },
@@ -181,6 +182,7 @@ describe('standings', () => {
     gameKey: 'g',
     winnerType: 'PLAYER' as const,
     winnerId: `${id}-${name}`,
+    entrantIds: null,
   });
   const played = [
     past('c', { ann: 4, bob: 4, cy: 2 }, { results: [win('c', 'cy')] }),
@@ -238,7 +240,7 @@ describe('standings', () => {
     const round = past('a', { ann: 1, bob: 2 }, { results: [win('a', 'ann')] });
     round.players[1] = { ...round.players[1]!, withdrawn: true };
     expect(buildPersonStats([round], 'bob')!.wins).toEqual({ won: 0, decided: 0 });
-    round.results = [{ gameKey: 'g', winnerType: 'TEAM', winnerId: 't' }];
+    round.results = [{ gameKey: 'g', winnerType: 'TEAM', winnerId: 't', entrantIds: null }];
     round.players[1] = { ...round.players[1]!, teamId: 't' };
     expect(buildPersonStats([round], 'bob')!.wins).toEqual({ won: 1, decided: 1 });
   });

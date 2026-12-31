@@ -1,5 +1,6 @@
 import type { JsonObject } from '@/types/common';
 import { BEST_BALL_KEY, DEFAULT_BEST_BALL_CONFIG, TWO_LOW_BALLS_CONFIG } from './best-ball';
+import { BINGO_BANGO_BONGO_KEY, DEFAULT_BINGO_BANGO_BONGO_CONFIG } from './bingo-bango-bongo';
 import type { GameRegistry } from './core/registry';
 import type { AnyGameModule } from './core/types';
 import {
@@ -66,6 +67,20 @@ const OPTIONS: Record<string, [GameOption, ...GameOption[]]> = {
       'Two low balls, front and back',
       'Lowest ball and second lowest ball are separate wins on each nine. Ties go to the last 6, 3, then 1 holes.',
       TWO_LOW_BALLS_CONFIG,
+    ),
+  ],
+  [BINGO_BANGO_BONGO_KEY]: [
+    option(
+      'standard',
+      'One point each',
+      'Three points on every hole. Most points in your group wins.',
+      DEFAULT_BINGO_BANGO_BONGO_CONFIG,
+    ),
+    option(
+      'sweep-doubles',
+      'Double for all three',
+      'The same, but winning all three points on a hole earns 6 instead of 3.',
+      { ...DEFAULT_BINGO_BANGO_BONGO_CONFIG, sweepDoubles: true },
     ),
   ],
 };

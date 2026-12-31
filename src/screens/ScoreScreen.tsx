@@ -9,17 +9,21 @@ import {
   ErrorState,
   LoadingState,
   Screen,
+  Segmented,
   StatusPill,
   Text,
 } from '@/components/ui';
 import {
   otherScores,
   scoreName,
+  type GameAwardEntry,
   type HoleOption,
   type PlayerEntry,
   type ScoreEntryViewModel,
   type ScoringGroup,
 } from '@/domains/scoring/entry';
+import type { AwardKey } from '@/domains/scoring/awards';
+import { formatPutts, type PuttTracking } from '@/domains/scoring/putts';
 import type { GameStatusLine } from '@/domains/games/status';
 import { useScoreEntry, type ScoreEntryReady } from '@/hooks/useScoreEntry';
 import { useThemeColors } from '@/hooks/useThemeColors';
@@ -28,6 +32,8 @@ import { asId, type HoleId, type RoundId, type RoundPlayerId } from '@/types/ids
 
 /** Large type still fits five buttons across a phone; labels elsewhere scale freely. */
 const BUTTON_FONT_SCALE = 1.4;
+/** More putts than this are behind "+". */
+const COMMON_PUTTS = 3;
 
 /** Live Score (UX_SPEC §19, SCREEN_CONTRACTS §9). Back and the Round tab both lead out to Home. */
 export function ScoreScreen() {
@@ -126,7 +132,12 @@ function Scorecard({
         onToggleHoles={() => setChoosingHole((open) => !open)}
         onGoToHole={goToHole}
       />
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 px-4 py-3">
+      {/* Every hole opens at its scores, however far down the last one was left. */}
+      <ScrollView
+        key={`${state.groupKey}:${entry.hole.id}`}
+        className="flex-1"
+        contentContainerClassName="gap-3 px-4 py-3"
+      >
         {state.isPractice ? <StatusPill label="Practice round (sample data)" /> : null}
         {state.groups.length > 1 ? (
           <GroupSwitcher
@@ -155,9 +166,25 @@ function Scorecard({
               setMoreFor(null);
               state.clearScore(player.id);
             }}
+            onPutts={(putts) => state.pickPutts(player.id, putts)}
+          />
+        ))}
+        {entry.games.map((game) => (
+          <AwardsCard
+            key={game.game}
+            game={game}
+            canPick={entry.canPickAwards}
+            onPick={state.pickAward}
           />
         ))}
         {state.games.length > 0 ? <GameStrip games={state.games} onPress={onOpenGames} /> : null}
+        {entry.readOnlyReason ? null : (
+          <PuttTrackingCard
+            selected={state.puttTracking}
+            isPlaying={state.isPlaying}
+            onSelect={state.trackPutts}
+          />
+        )}
       </ScrollView>
       <Footer state={state} onNext={() => goToHole(entry.next.id)} onFinish={onFinish} />
     </Screen>
@@ -289,6 +316,7 @@ function PlayerCard({
   onToggleMore,
   onScore,
   onClear,
+  onPutts,
 }: {
   player: PlayerEntry;
   par: number;
@@ -297,8 +325,9 @@ function PlayerCard({
   onToggleMore: () => void;
   onScore: (gross: number) => void;
   onClear: () => void;
+  onPutts: (putts: number) => void;
 }) {
-  const { gross } = player;
+  const { gross, putts } = player;
   const unusual = gross !== null && !likely.includes(gross) ? gross : null;
   const option = (score: number, inGrid = false) => (
     <Choice
@@ -327,6 +356,7 @@ function PlayerCard({
           {gross !== null ? (
             <Text variant="label">
               {gross} • {player.scoreName}
+              {putts === null ? '' : ` • ${formatPutts(putts)}`}
             </Text>
           ) : null}
           <Text variant="caption" tone="muted">
@@ -359,6 +389,145 @@ function PlayerCard({
           onClear={gross === null ? undefined : onClear}
         />
       ) : null}
+      {player.puttChoices ? (
+        <PuttRow name={player.name} putts={putts} choices={player.puttChoices} onPutts={onPutts} />
+      ) : null}
+    </Card>
+  );
+}
+
+/** Shown under a recorded score while putts are tracked. Never needed to save the score. */
+function PuttRow({
+  name,
+  putts,
+  choices,
+  onPutts,
+}: {
+  name: string;
+  putts: number | null;
+  choices: number[];
+  onPutts: (putts: number) => void;
+}) {
+  const [more, setMore] = useState(false);
+  const high = choices.filter((c) => c > COMMON_PUTTS);
+  const unusual = putts !== null && putts > COMMON_PUTTS ? putts : null;
+  const option = (count: number, inGrid = false) => (
+    <Choice
+      key={count}
+      inGrid={inGrid}
+      label={`${count}`}
+      accessibilityLabel={`${name}, ${formatPutts(count)}`}
+      selected={putts === count}
+      onPress={() => {
+        setMore(false);
+        onPutts(count);
+      }}
+    />
+  );
+  return (
+    <View className="gap-2">
+      <View className="flex-row items-center gap-2">
+        <Text variant="label" tone="muted" maxFontSizeMultiplier={BUTTON_FONT_SCALE}>
+          Putts
+        </Text>
+        {choices.filter((c) => c <= COMMON_PUTTS).map((c) => option(c))}
+        {high.length > 0 ? (
+          <Choice
+            label={unusual === null ? '+' : `${unusual}`}
+            accessibilityLabel={
+              unusual === null
+                ? `${name}, more putts`
+                : `${name}, ${formatPutts(unusual)} entered. More putts`
+            }
+            selected={unusual !== null}
+            expanded={more}
+            onPress={() => setMore((open) => !open)}
+          />
+        ) : null}
+      </View>
+      {more ? <Grid>{high.map((c) => option(c, true))}</Grid> : null}
+    </View>
+  );
+}
+
+/** The points a game needs picked on this hole, one tap each. Tapping the same answer again removes it. */
+function AwardsCard({
+  game,
+  canPick,
+  onPick,
+}: {
+  game: GameAwardEntry;
+  canPick: boolean;
+  onPick: (key: AwardKey, label: string, playerId: RoundPlayerId | null) => void;
+}) {
+  return (
+    <Card className="gap-3">
+      <Text variant="label" tone="muted" accessibilityRole="header">
+        {game.game.toUpperCase()}
+      </Text>
+      {game.awards.map(({ key, name, detail, options }) => (
+        <View key={key.kind} className="gap-2">
+          <View className="flex-row flex-wrap items-baseline gap-x-2">
+            <Text variant="heading">{name}</Text>
+            <Text variant="caption" tone="muted">
+              {detail}
+            </Text>
+          </View>
+          {canPick ? (
+            <View className="flex-row flex-wrap gap-2">
+              {options.map((option) => (
+                <Pressable
+                  key={option.playerId ?? 'nobody'}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${name}, ${option.name}`}
+                  accessibilityState={{ selected: option.selected }}
+                  onPress={() => onPick(key, name, option.playerId)}
+                  className={`min-h-touch max-w-full items-center justify-center rounded-xl border-2 px-4 active:opacity-80 ${option.selected ? 'border-content bg-primary' : 'border-border bg-surface'}`}
+                >
+                  <Text
+                    variant="label"
+                    numberOfLines={1}
+                    tone={option.selected ? 'onPrimary' : option.playerId ? 'default' : 'muted'}
+                  >
+                    {option.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text>{options.find((o) => o.selected)?.name ?? 'Not picked'}</Text>
+          )}
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function PuttTrackingCard({
+  selected,
+  isPlaying,
+  onSelect,
+}: {
+  selected: PuttTracking;
+  isPlaying: boolean;
+  onSelect: (value: PuttTracking) => void;
+}) {
+  const options: { value: PuttTracking; label: string }[] = [
+    { value: 'OFF', label: 'Off' },
+    ...(isPlaying ? [{ value: 'ME' as const, label: 'Just me' }] : []),
+    { value: 'EVERYONE', label: 'Everyone' },
+  ];
+  return (
+    <Card className="gap-2">
+      <Text variant="label" tone="muted">
+        TRACK PUTTS
+      </Text>
+      <Segmented label="Track putts" options={options} selected={selected} onSelect={onSelect} />
+      {selected === 'OFF' ? null : (
+        <Text variant="caption" tone="muted">
+          Putts can be picked once a hole has a score.
+        </Text>
+      )}
     </Card>
   );
 }
@@ -465,11 +634,14 @@ function Footer({
   onFinish: () => void;
 }) {
   const { entry } = state;
-  const progress = entry.roundComplete
-    ? 'All holes scored'
-    : entry.holeComplete
-      ? 'Hole complete'
-      : null;
+  const pointsLeft = entry.holeComplete && !entry.awardsComplete;
+  const progress = pointsLeft
+    ? 'Points still to pick'
+    : entry.roundComplete
+      ? 'All holes scored'
+      : entry.holeComplete
+        ? 'Hole complete'
+        : null;
   return (
     <View className="gap-2 border-t border-border bg-surface px-4 py-2">
       {state.saveError ? (
@@ -490,7 +662,9 @@ function Footer({
       ) : null}
       {progress || state.isOffline ? (
         <View className="flex-row flex-wrap gap-2">
-          {progress ? <StatusPill label={progress} tone="success" /> : null}
+          {progress ? (
+            <StatusPill label={progress} tone={pointsLeft ? 'warning' : 'success'} />
+          ) : null}
           {state.isOffline ? <StatusPill label="Offline • Scores saved" tone="warning" /> : null}
         </View>
       ) : null}

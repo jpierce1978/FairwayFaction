@@ -152,9 +152,9 @@ describe('Results', () => {
       ],
     });
     expect(buildRoundResults(registry, context, []).players).toEqual([
-      { id: 'leah', name: 'Leah', score: '71 (-1)', note: null },
-      { id: 'paul', name: 'Paul', score: '74 (+2)', note: null },
-      { id: 'jp', name: 'JP', score: '36 (E)', note: '9 of 18 holes' },
+      { id: 'leah', name: 'Leah', score: '71 (-1)', note: null, putts: null },
+      { id: 'paul', name: 'Paul', score: '74 (+2)', note: null, putts: null },
+      { id: 'jp', name: 'JP', score: '36 (E)', note: '9 of 18 holes', putts: null },
     ]);
   });
 

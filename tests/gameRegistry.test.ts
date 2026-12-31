@@ -75,7 +75,7 @@ describe('GameRegistry', () => {
   });
   it('production registry has the real games; the sample exists only in the development registry', () => {
     const keys = (registry: GameRegistry) => registry.list().map((m) => m.key);
-    const production = ['stroke-play', 'modified-stableford', 'best-ball'];
+    const production = ['stroke-play', 'modified-stableford', 'best-ball', 'bingo-bango-bongo'];
     expect(keys(createProductionRegistry())).toEqual(production);
     expect(keys(createDevelopmentRegistry())).toEqual([...production, LOW_TOTAL_KEY]);
   });

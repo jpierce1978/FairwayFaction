@@ -18,6 +18,7 @@ export const SYNCED_ENTITY_TYPES = [
   'round_team',
   'round_team_member',
   'score_event',
+  'hole_award',
   'game_preset',
   'game_instance',
   'game_result',

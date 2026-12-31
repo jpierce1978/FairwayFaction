@@ -9,6 +9,12 @@ export interface HoleTally {
   count: number;
 }
 
+/** How many holes took one number of putts on a single card. */
+export interface PuttTally {
+  putts: number;
+  count: number;
+}
+
 export interface StatPlayer {
   roundPlayerId: string;
   /** The user or guest id: the same golfer in every round. Never matched by name. */
@@ -18,6 +24,8 @@ export interface StatPlayer {
   withdrawn: boolean;
   /** Empty when no score was entered. */
   holes: HoleTally[];
+  /** Only holes where putts were entered. */
+  putts: PuttTally[];
 }
 
 /** One decided competition. A tie or an undecided game has none. */
@@ -25,6 +33,8 @@ export interface StatResult {
   gameKey: string;
   winnerType: GameWinnerType;
   winnerId: string;
+  /** Set when only some of the round was in it, e.g. one group. Null means everyone. */
+  entrantIds: string[] | null;
 }
 
 /** What statistics read from one finished round. Always derived from scores and saved results. */
