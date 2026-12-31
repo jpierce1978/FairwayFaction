@@ -67,6 +67,12 @@ function Summary({ state }: { state: StartRoundReady }) {
         />
       </View>
       {isRepeat ? <Text tone="muted">Same as last time. Anything different today?</Text> : null}
+      <Button
+        label="Tell Bogey"
+        accessibilityHint="Pick players and teams by voice"
+        variant="secondary"
+        onPress={() => router.push('/start-round/bogey')}
+      />
       <View className="gap-2">
         <SetupRow
           label="Course"

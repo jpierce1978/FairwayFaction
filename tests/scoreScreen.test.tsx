@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { View } from 'react-native';
-import { renderRouter, fireEvent, waitFor } from 'expo-router/testing-library';
+import { Keyboard, View } from 'react-native';
+import * as Speech from 'expo-speech';
+import { act, renderRouter, fireEvent, waitFor } from 'expo-router/testing-library';
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import ScoreRoute from '@/app/round/[roundId]/score';
 import GamesRoute from '@/app/round/[roundId]/games';
@@ -21,6 +22,7 @@ jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServic
 jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(async () => undefined) }));
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn(async () => undefined) }));
 const mockAuth = { session: { user: { id: '00000000-0000-4000-8000-000000000001' } } };
 
 const Stub = () => <View />;
@@ -211,6 +213,86 @@ describe('Live Score screen', () => {
     expect(view.getByText('One point each')).toBeTruthy();
     expect(view.getByText('1. JP: 2 pts thru 1')).toBeTruthy();
     expect(view.getByText('2. JP: 5, +1 thru 1')).toBeTruthy();
+  });
+
+  const tell = async (view: View_, text: string) => {
+    await press(view, 'Tell Bogey');
+    await fireEvent.changeText(view.getByLabelText('What happened'), text);
+  };
+
+  it('takes a spoken command for several players, once it is confirmed, and undoes it whole', async () => {
+    await addGames();
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4, Paul bogey, bingo to Paul');
+    expect(view.getByText('Hole 1: 5 (Bogey)')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([]);
+    const save = button(view, 'Save');
+    await fireEvent.press(save);
+    await fireEvent.press(save);
+    expect(await view.findByText('3 changes saved')).toBeTruthy();
+    expect((await savedScores(db)).map((s) => s.g)).toEqual([4, 5]);
+    expect(await db.all('SELECT id FROM local_mutations')).toHaveLength(3);
+    expect(view.getByText('JP leads (4, E thru 1)')).toBeTruthy(); // the same engine as tapping
+    await press(view, 'Undo');
+    expect(await view.findByText('Those changes were undone')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([]);
+    expect(await picked()).toEqual([]);
+  });
+
+  it('reads the preview aloud, never saving by itself, and stops when the words change', async () => {
+    const speak = jest.mocked(Speech.speak).mockClear();
+    const stop = jest.mocked(Speech.stop);
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4');
+    await press(view, 'Read It to Me');
+    expect(speak.mock.calls[0]![0]).toBe('Hole 1. JP, 4, Par. Tap Save to keep it.');
+    // The keyboard's microphone is off before Bogey talks.
+    expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(speak.mock.invocationCallOrder[0]!);
+    expect(await savedScores(db)).toEqual([]);
+
+    stop.mockClear();
+    const words = view.getByLabelText('What happened');
+    await fireEvent.changeText(words, 'JP 4');
+    expect(stop).not.toHaveBeenCalled();
+    await fireEvent.changeText(words, 'JP 5');
+    expect(stop).toHaveBeenCalled();
+
+    await press(view, 'Read It to Me');
+    await act(async () => speak.mock.calls[0]![1]!.onError!(new Error('late')));
+    expect(button(view, 'Stop Reading')).toBeTruthy(); // the first reading ending changes nothing
+    await act(async () => speak.mock.calls[1]![1]!.onError!(new Error('no voice')));
+    expect(view.getByText(/couldn't read it aloud/)).toBeTruthy();
+    await press(view, 'Save');
+    expect(await view.findByText('JP, Hole 1: 5 (Bogey)')).toBeTruthy();
+  });
+
+  it('will not save what it did not understand', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4, Mike 5');
+    expect(view.getByText(/don't know who "mike" is/)).toBeTruthy();
+    expect(button(view, 'Save')).toBeDisabled();
+    await fireEvent.changeText(view.getByLabelText('What happened'), 'JP 4, Paul 5');
+    expect(button(view, 'Save')).toBeEnabled();
+    await press(view, 'Cancel');
+    expect(button(view, 'JP, 4, Par')).not.toBeSelected();
+    expect(await savedScores(db)).toEqual([]);
+  });
+
+  it('keeps the words and says so when saving fails', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4, Paul 5');
+    await db.exec('ALTER TABLE local_mutations RENAME TO broken');
+    await press(view, 'Save');
+    expect(await view.findByText('Nothing was saved. Please try again.')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([]);
+    await db.exec('ALTER TABLE broken RENAME TO local_mutations');
+    await press(view, 'Save');
+    expect(await view.findByText('2 changes saved')).toBeTruthy();
   });
 
   it('changes, removes and undoes a point like a score', async () => {

@@ -6,6 +6,7 @@ import PlayRoute from '@/app/(tabs)/play';
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import ScoreRoute from '@/app/round/[roundId]/score';
 import StartRoundLayout from '@/app/start-round/_layout';
+import BogeyRoute from '@/app/start-round/bogey';
 import CourseRoute from '@/app/start-round/course';
 import GamesRoute from '@/app/start-round/games';
 import GroupsRoute from '@/app/start-round/groups';
@@ -34,6 +35,7 @@ jest.mock('@/utils/ids', () => ({ generateId: () => `new-${++mockNextId}` }));
 jest.mock('expo-network', () => ({
   useNetworkState: () => ({ isConnected: false, isInternetReachable: false }),
 }));
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn(async () => undefined) }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(async () => undefined) }));
 
 const Stub = () => <View />;
@@ -50,6 +52,7 @@ const routes = {
   'round/[roundId]/round': Stub,
   'start-round/_layout': StartRoundLayout,
   'start-round/index': StartRoundRoute,
+  'start-round/bogey': BogeyRoute,
   'start-round/course': CourseRoute,
   'start-round/new-course': NewCourseRoute,
   'start-round/players': PlayersRoute,
@@ -143,6 +146,30 @@ describe('Start Round', () => {
     expect(view.getByText(/Team 1/)).toBeTruthy();
     expect(await db.all('SELECT status FROM rounds')).toEqual([{ status: 'ACTIVE' }]);
     expect(await db.all('SELECT id FROM score_events')).toHaveLength(4);
+  });
+
+  it('picks players and teams from one spoken command, and still allows changes by hand', async () => {
+    await addCourse();
+    for (const [i, name] of ['Paul', 'Leah', 'Sam'].entries())
+      await db.run('INSERT INTO guest_profiles (id, display_name, created_by) VALUES (?, ?, ?)', [
+        `g${i}`,
+        name,
+        USER,
+      ]);
+    const { view } = await open('/start-round');
+    await press(view, 'button', /^Games/);
+    await press(view, 'checkbox', /Best Ball/);
+    await press(view, 'button', 'Done');
+    await press(view, 'button', 'Tell Bogey');
+    await fireEvent.changeText(
+      await view.findByLabelText('What happened'),
+      'team 1 is me and Leah, team 2 is Paul and Sam',
+    );
+    expect(view.getByText('JP, Leah, Paul, Sam')).toBeTruthy();
+    await press(view, 'button', 'Save');
+    await press(view, 'button', /^Teams: 2 teams. Team 1: JP, Leah\s+Team 2: Paul, Sam/);
+    expect(await view.findByRole('button', { name: 'Leah, Team 1. Move' })).toBeTruthy();
+    expect(await roundCount()).toBe(0);
   });
 
   it('repeats the last round in one tap, and returns to the newest one from Home', async () => {

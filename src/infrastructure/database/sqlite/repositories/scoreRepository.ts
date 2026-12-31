@@ -87,26 +87,30 @@ export class ScoreRepository {
     private readonly clock: Clock = systemClock,
   ) {}
 
-  async recordScore(input: RecordScoreInput): Promise<ScoreEvent> {
+  recordScore(input: RecordScoreInput): Promise<ScoreEvent> {
+    return this.db.transaction((tx) => this.recordScoreIn(tx, input));
+  }
+
+  /** For saving a score as part of a larger transaction. */
+  async recordScoreIn(tx: SqlExecutor, input: RecordScoreInput): Promise<ScoreEvent> {
     const validation = validateScoreInput(input);
     if (!validation.valid)
       throw new InvalidScoreError(validation.issues[0]?.message ?? 'Invalid score');
 
-    return this.db.transaction(async (tx) => {
-      await assertOpen(tx, input.roundId);
-      const existing = await tx.get<ScoreRow>(
-        'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
-        [input.roundPlayerId, input.holeId],
-      );
-      const now = this.clock();
-      const id = existing?.id ?? this.generateId();
-      const version = (existing?.version ?? 0) + 1;
-      const kept = existing ? toScoreEvent(existing) : null;
-      const { putts = kept?.putts ?? null, fairwayResult = kept?.fairwayResult ?? null } = input;
-      const { gir = kept?.gir ?? null, penalties = kept?.penalties ?? null } = input;
+    await assertOpen(tx, input.roundId);
+    const existing = await tx.get<ScoreRow>(
+      'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
+      [input.roundPlayerId, input.holeId],
+    );
+    const now = this.clock();
+    const id = existing?.id ?? this.generateId();
+    const version = (existing?.version ?? 0) + 1;
+    const kept = existing ? toScoreEvent(existing) : null;
+    const { putts = kept?.putts ?? null, fairwayResult = kept?.fairwayResult ?? null } = input;
+    const { gir = kept?.gir ?? null, penalties = kept?.penalties ?? null } = input;
 
-      await tx.run(
-        `INSERT INTO score_events
+    await tx.run(
+      `INSERT INTO score_events
            (id, round_id, round_player_id, hole_id, gross_score, putts, fairway_result, gir, penalties,
             metadata, updated_at, updated_by, device_id, version, sync_status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
@@ -121,36 +125,35 @@ export class ScoreRepository {
            device_id = excluded.device_id,
            version = excluded.version,
            sync_status = 'PENDING'`,
-        [
-          id,
-          input.roundId,
-          input.roundPlayerId,
-          input.holeId,
-          input.grossScore,
-          // Putts from an earlier, higher score may no longer fit; they are asked for again.
-          putts !== null && putts >= input.grossScore ? null : putts,
-          fairwayResult,
-          gir === null ? null : Number(gir),
-          penalties,
-          existing?.metadata ?? '{}',
-          now,
-          input.updatedBy,
-          this.deviceId,
-          version,
-        ],
-      );
+      [
+        id,
+        input.roundId,
+        input.roundPlayerId,
+        input.holeId,
+        input.grossScore,
+        // Putts from an earlier, higher score may no longer fit; they are asked for again.
+        putts !== null && putts >= input.grossScore ? null : putts,
+        fairwayResult,
+        gir === null ? null : Number(gir),
+        penalties,
+        existing?.metadata ?? '{}',
+        now,
+        input.updatedBy,
+        this.deviceId,
+        version,
+      ],
+    );
 
-      const saved = toScoreEvent(
-        (await tx.get<ScoreRow>('SELECT * FROM score_events WHERE id = ?', [id]))!,
-      );
-      await this.queue.enqueue(tx, {
-        entityType: 'score_event',
-        entityId: saved.id,
-        operation: 'UPSERT',
-        payload: scoreToPayload(saved),
-      });
-      return saved;
+    const saved = toScoreEvent(
+      (await tx.get<ScoreRow>('SELECT * FROM score_events WHERE id = ?', [id]))!,
+    );
+    await this.queue.enqueue(tx, {
+      entityType: 'score_event',
+      entityId: saved.id,
+      operation: 'UPSERT',
+      payload: scoreToPayload(saved),
     });
+    return saved;
   }
 
   /**
@@ -159,22 +162,24 @@ export class ScoreRepository {
    * any has been attempted, a DELETE is queued behind them instead. Clearing a hole that has
    * no score does nothing.
    */
-  async clearScore(roundPlayerId: RoundPlayerId, holeId: HoleId): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const existing = await tx.get<ScoreRow>(
-        'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
-        [roundPlayerId, holeId],
-      );
-      if (!existing) return;
-      await assertOpen(tx, existing.round_id);
-      await tx.run('DELETE FROM score_events WHERE id = ?', [existing.id]);
-      if (await this.queue.discardUnsent(tx, 'score_event', existing.id, existing.version)) return;
-      await this.queue.enqueue(tx, {
-        entityType: 'score_event',
-        entityId: existing.id,
-        operation: 'DELETE',
-        payload: { id: existing.id, roundId: existing.round_id, roundPlayerId, holeId },
-      });
+  clearScore(roundPlayerId: RoundPlayerId, holeId: HoleId): Promise<void> {
+    return this.db.transaction((tx) => this.clearScoreIn(tx, roundPlayerId, holeId));
+  }
+
+  async clearScoreIn(tx: SqlExecutor, roundPlayerId: RoundPlayerId, holeId: HoleId): Promise<void> {
+    const existing = await tx.get<ScoreRow>(
+      'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
+      [roundPlayerId, holeId],
+    );
+    if (!existing) return;
+    await assertOpen(tx, existing.round_id);
+    await tx.run('DELETE FROM score_events WHERE id = ?', [existing.id]);
+    if (await this.queue.discardUnsent(tx, 'score_event', existing.id, existing.version)) return;
+    await this.queue.enqueue(tx, {
+      entityType: 'score_event',
+      entityId: existing.id,
+      operation: 'DELETE',
+      payload: { id: existing.id, roundId: existing.round_id, roundPlayerId, holeId },
     });
   }
 

@@ -25,6 +25,7 @@ import {
 import type { AwardKey } from '@/domains/scoring/awards';
 import { formatPutts, type PuttTracking } from '@/domains/scoring/putts';
 import type { GameStatusLine } from '@/domains/games/status';
+import { BogeyPanel } from '@/components/bogey/BogeyPanel';
 import { useScoreEntry, type ScoreEntryReady } from '@/hooks/useScoreEntry';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useRoundId } from '@/providers/RoundIdProvider';
@@ -117,6 +118,7 @@ function Scorecard({
   const { entry } = state;
   const [choosingHole, setChoosingHole] = useState(false);
   const [moreFor, setMoreFor] = useState<RoundPlayerId | null>(null);
+  const [talking, setTalking] = useState(false);
 
   const goToHole = (id: HoleId) => {
     setChoosingHole(false);
@@ -132,10 +134,18 @@ function Scorecard({
         onToggleHoles={() => setChoosingHole((open) => !open)}
         onGoToHole={goToHole}
       />
+      {talking ? (
+        <BogeyPanel
+          examples={examplesFor(entry)}
+          preview={state.previewCommand}
+          save={state.saveCommand}
+          onClose={() => setTalking(false)}
+        />
+      ) : null}
       {/* Every hole opens at its scores, however far down the last one was left. */}
       <ScrollView
         key={`${state.groupKey}:${entry.hole.id}`}
-        className="flex-1"
+        className={talking ? 'hidden' : 'flex-1'}
         contentContainerClassName="gap-3 px-4 py-3"
       >
         {state.isPractice ? <StatusPill label="Practice round (sample data)" /> : null}
@@ -150,6 +160,9 @@ function Scorecard({
           />
         ) : null}
         {entry.readOnlyReason ? <Text tone="muted">{entry.readOnlyReason}</Text> : null}
+        {entry.readOnlyReason ? null : (
+          <Button label="Tell Bogey" variant="secondary" onPress={() => setTalking(true)} />
+        )}
         {entry.players.map((player) => (
           <PlayerCard
             key={player.id}
@@ -186,9 +199,23 @@ function Scorecard({
           />
         )}
       </ScrollView>
-      <Footer state={state} onNext={() => goToHole(entry.next.id)} onFinish={onFinish} />
+      {talking ? null : (
+        <Footer state={state} onNext={() => goToHole(entry.next.id)} onFinish={onFinish} />
+      )}
     </Screen>
   );
+}
+
+/** Something this golfer could really say on this hole, in their own players' names. */
+function examplesFor({ hole, players, games }: ScoreEntryViewModel): string[] {
+  const [first, second] = players.map((p) => p.name);
+  const award = games[0]?.awards[0]?.name;
+  return [
+    second ? `${first} ${hole.par}, ${second} ${hole.par + 1}` : `${first} ${hole.par}`,
+    `${first} ${hole.par + 1} with 2 putts`,
+    second ? `${first} birdie, everyone else par` : `Hole ${hole.holeNumber}, ${first} birdie`,
+    ...(award ? [`${award} to ${second ?? first}`] : []),
+  ];
 }
 
 function HoleHeader({

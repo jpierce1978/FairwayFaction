@@ -81,32 +81,36 @@ export class AwardRepository {
     private readonly clock: Clock = systemClock,
   ) {}
 
-  async recordAward(input: RecordAwardInput): Promise<HoleAward> {
-    return this.db.transaction(async (tx) => {
-      await assertOpen(tx, input.roundId);
-      if (input.roundPlayerId !== null) {
-        const member = await tx.get(
-          'SELECT id FROM round_players WHERE id = ? AND round_id = ? AND scoring_group_id IS ?',
-          [input.roundPlayerId, input.roundId, input.scoringGroupId],
-        );
-        if (!member) throw new InvalidScoreError('This player is not in the group.');
-      }
-      const existing = await findRow(tx, input.roundId, input);
-      const award: HoleAward = {
-        id: existing ? asId<'HoleAwardId'>(existing.id) : asId<'HoleAwardId'>(this.generateId()),
-        roundId: input.roundId,
-        holeId: input.holeId,
-        scoringGroupId: input.scoringGroupId,
-        kind: input.kind,
-        roundPlayerId: input.roundPlayerId,
-        updatedAt: this.clock(),
-        updatedBy: input.updatedBy,
-        deviceId: this.deviceId,
-        version: (existing?.version ?? 0) + 1,
-        syncStatus: 'PENDING',
-      };
-      await tx.run(
-        `INSERT INTO hole_awards
+  recordAward(input: RecordAwardInput): Promise<HoleAward> {
+    return this.db.transaction((tx) => this.recordAwardIn(tx, input));
+  }
+
+  /** For saving an award as part of a larger transaction. */
+  async recordAwardIn(tx: SqlExecutor, input: RecordAwardInput): Promise<HoleAward> {
+    await assertOpen(tx, input.roundId);
+    if (input.roundPlayerId !== null) {
+      const member = await tx.get(
+        'SELECT id FROM round_players WHERE id = ? AND round_id = ? AND scoring_group_id IS ?',
+        [input.roundPlayerId, input.roundId, input.scoringGroupId],
+      );
+      if (!member) throw new InvalidScoreError('This player is not in the group.');
+    }
+    const existing = await findRow(tx, input.roundId, input);
+    const award: HoleAward = {
+      id: existing ? asId<'HoleAwardId'>(existing.id) : asId<'HoleAwardId'>(this.generateId()),
+      roundId: input.roundId,
+      holeId: input.holeId,
+      scoringGroupId: input.scoringGroupId,
+      kind: input.kind,
+      roundPlayerId: input.roundPlayerId,
+      updatedAt: this.clock(),
+      updatedBy: input.updatedBy,
+      deviceId: this.deviceId,
+      version: (existing?.version ?? 0) + 1,
+      syncStatus: 'PENDING',
+    };
+    await tx.run(
+      `INSERT INTO hole_awards
            (id, round_id, hole_id, scoring_group_id, kind, round_player_id, updated_at, updated_by,
             device_id, version, sync_status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
@@ -117,44 +121,45 @@ export class AwardRepository {
            device_id = excluded.device_id,
            version = excluded.version,
            sync_status = 'PENDING'`,
-        [
-          award.id,
-          award.roundId,
-          award.holeId,
-          award.scoringGroupId,
-          award.kind,
-          award.roundPlayerId,
-          award.updatedAt,
-          award.updatedBy,
-          award.deviceId,
-          award.version,
-        ],
-      );
-      const { syncStatus: _local, ...cloud } = award;
-      await this.queue.enqueue(tx, {
-        entityType: 'hole_award',
-        entityId: award.id,
-        operation: 'UPSERT',
-        payload: cloud as unknown as JsonObject,
-      });
-      return award;
+      [
+        award.id,
+        award.roundId,
+        award.holeId,
+        award.scoringGroupId,
+        award.kind,
+        award.roundPlayerId,
+        award.updatedAt,
+        award.updatedBy,
+        award.deviceId,
+        award.version,
+      ],
+    );
+    const { syncStatus: _local, ...cloud } = award;
+    await this.queue.enqueue(tx, {
+      entityType: 'hole_award',
+      entityId: award.id,
+      operation: 'UPSERT',
+      payload: cloud as unknown as JsonObject,
     });
+    return award;
   }
 
   /** Back to not picked yet. Works like clearing a score: unsent changes simply disappear. */
-  async clearAward(roundId: RoundId, key: AwardKey): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const existing = await findRow(tx, roundId, key);
-      if (!existing) return;
-      await assertOpen(tx, roundId);
-      await tx.run('DELETE FROM hole_awards WHERE id = ?', [existing.id]);
-      if (await this.queue.discardUnsent(tx, 'hole_award', existing.id, existing.version)) return;
-      await this.queue.enqueue(tx, {
-        entityType: 'hole_award',
-        entityId: existing.id,
-        operation: 'DELETE',
-        payload: { id: existing.id, roundId },
-      });
+  clearAward(roundId: RoundId, key: AwardKey): Promise<void> {
+    return this.db.transaction((tx) => this.clearAwardIn(tx, roundId, key));
+  }
+
+  async clearAwardIn(tx: SqlExecutor, roundId: RoundId, key: AwardKey): Promise<void> {
+    const existing = await findRow(tx, roundId, key);
+    if (!existing) return;
+    await assertOpen(tx, roundId);
+    await tx.run('DELETE FROM hole_awards WHERE id = ?', [existing.id]);
+    if (await this.queue.discardUnsent(tx, 'hole_award', existing.id, existing.version)) return;
+    await this.queue.enqueue(tx, {
+      entityType: 'hole_award',
+      entityId: existing.id,
+      operation: 'DELETE',
+      payload: { id: existing.id, roundId },
     });
   }
 }
