@@ -8,12 +8,11 @@ import type {
 } from '@/infrastructure/sync/types';
 import { DEVICE, fixedClock, migratedDb, sequentialIds } from './helpers/fixtures';
 
-const makeQueue = (maxRetries = 3) =>
+const makeQueue = () =>
   new MutationQueue({
     deviceId: DEVICE,
     generateId: sequentialIds('m'),
     clock: fixedClock(),
-    maxRetries,
   });
 
 const enqueueN = async (
@@ -69,16 +68,14 @@ describe('MutationQueue', () => {
     expect(await q.claimBatch(db, 10)).toEqual([]);
   });
 
-  it('retries transient failures then gives up as FAILED after maxRetries', async () => {
+  it('keeps a transient failure waiting to be sent, however often it happens', async () => {
     const db = await migratedDb();
-    const q = makeQueue(3);
+    const q = makeQueue();
     await enqueueN(db, q, 1);
     const id = (await q.list(db))[0]!.id;
-    expect(await q.markRetry(db, id, 'net')).toBe('PENDING');
-    expect(await q.markRetry(db, id, 'net')).toBe('PENDING');
-    expect(await q.markRetry(db, id, 'net')).toBe('FAILED');
+    for (let i = 0; i < 10; i++) await q.markRetry(db, id, 'net');
     const [m] = await q.list(db);
-    expect(m).toMatchObject({ status: 'FAILED', retryCount: 3, lastError: 'net' });
+    expect(m).toMatchObject({ status: 'PENDING', retryCount: 10, lastError: 'net' });
   });
 
   it('releases mutations stuck in SYNCING (crash recovery)', async () => {
@@ -88,6 +85,28 @@ describe('MutationQueue', () => {
     await q.claimBatch(db, 2);
     expect(await q.releaseStuck(db)).toBe(2);
     expect((await q.countByStatus(db)).PENDING).toBe(2);
+    // It may have arrived before the crash, so removing the entity has to tell the cloud.
+    expect(await q.discardUnsent(db, 'score_event', 'e1', 1)).toBe(false);
+  });
+
+  it('hands out the next change to an entity only after the one before it is settled', async () => {
+    const db = await migratedDb();
+    const q = makeQueue();
+    for (const n of [1, 2])
+      await q.enqueue(db, {
+        entityType: 'score_event',
+        entityId: 'same',
+        operation: 'UPSERT',
+        payload: { n },
+      });
+    const [first] = await q.claimBatch(db, 10);
+    expect(first!.payload).toEqual({ n: 1 });
+    expect(await q.claimBatch(db, 10)).toEqual([]);
+    await q.markRetry(db, first!.id, 'net');
+    const again = await q.claimBatch(db, 10);
+    expect(again.map((m) => m.payload)).toEqual([{ n: 1 }]);
+    await q.markSynced(db, first!.id);
+    expect((await q.claimBatch(db, 10)).map((m) => m.payload)).toEqual([{ n: 2 }]);
   });
 
   it('records conflicts without discarding the mutation', async () => {
@@ -124,7 +143,7 @@ describe('MutationQueue', () => {
 describe('SyncService', () => {
   const setup = async (transport: SyncTransport, connectivity = online, batchSize = 2) => {
     const db = await migratedDb();
-    const queue = makeQueue(3);
+    const queue = makeQueue();
     const service = new SyncService({ db, queue, transport, connectivity, batchSize });
     return { db, queue, service };
   };
@@ -160,7 +179,7 @@ describe('SyncService', () => {
     expect((await queue.countByStatus(db)).PENDING).toBe(3);
   });
 
-  it('retries the whole batch when the transport throws, then gives up after maxRetries', async () => {
+  it('keeps the whole batch waiting when the transport throws', async () => {
     const { db, queue, service } = await setup({
       push: async () => {
         throw new Error('503');
@@ -171,7 +190,7 @@ describe('SyncService', () => {
     await service.sync();
     await service.sync();
     const [m] = await queue.list(db);
-    expect(m).toMatchObject({ status: 'FAILED', retryCount: 3, lastError: '503' });
+    expect(m).toMatchObject({ status: 'PENDING', retryCount: 3, lastError: '503' });
   });
 
   it('applies per-mutation outcomes: synced, conflict, rejected, retry', async () => {

@@ -140,8 +140,7 @@ Next wraps from the last hole to the first, and reopening resumes after the last
 This is a screen rule, not a server one (D-12). Correcting a completed round belongs with Round Check.
 
 **D-29 · The sync service is not triggered after a score.**
-There is no transport yet, and each attempt counts as a failure, so five would mark a score's mutation `FAILED` (it stays on the
-phone but would not retry by itself). The screen says "Saved on this phone" and never claims a score is synced.
+There is no transport yet, so there is nothing to send it to. The screen says "Saved on this phone" and never claims a score is synced.
 
 **D-30 · Home's simulated round is a real local round in development builds.**
 `src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It is for trying score entry without
@@ -315,3 +314,15 @@ a second person in the statistics (D-49).
 `expo-speech` uses the phone's own voice, is free, and is part of Expo Go. "Read It to Me" closes the keyboard first, because dictation would
 otherwise type Bogey's own words. Reading stops when the words change. It never saves: Save is still a tap. If the phone has no voice or is
 in silent mode, the preview on screen is unaffected.
+
+## Simulated rounds
+
+**D-80 · A change that could not be sent waits forever; only a rejected one stops.**
+Before, five failed attempts marked a change `FAILED`, and simulated rounds with weak signal left scores stranded on the phone. No answer
+says nothing about the change itself, so it stays `PENDING`. An entity's changes go out one at a time in order, so a resent older score
+cannot replace a newer one. A change that was being sent when the app closed counts as possibly delivered, so clearing that score still
+queues a `DELETE`.
+
+**D-81 · Simulated rounds are checked by a second scorekeeper.**
+`tests/helpers/handScorer.ts` scores paper cards from the written rules and never imports from `src`, so the app is not checked against
+itself. Every random round has a seed, shown when it fails, that plays it again exactly.
