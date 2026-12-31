@@ -327,6 +327,7 @@ queues a `DELETE`.
 **D-81 · Simulated rounds are checked by a second scorekeeper.**
 `tests/helpers/handScorer.ts` scores paper cards from the written rules and never imports from `src`, so the app is not checked against
 itself. Every random round has a seed, shown when it fails, that plays it again exactly.
+
 ## Live standings and test builds
 
 **D-75 · The app creates no sample round and contains no sample game.**
