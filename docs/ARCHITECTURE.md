@@ -71,7 +71,7 @@ round that is not open are refused.
 
 `MutationQueue` guarantees: FIFO claim (`rowid` order), an entity's next change is claimed only once the one before
 it is settled, claimed rows become `SYNCING`, transient failures return to `PENDING` with `retryCount+1` and never
-give up (D-80), rejected changes become `FAILED`, conflicts are parked as `CONFLICT` (never overwritten), and rows
+give up (D-110), rejected changes become `FAILED`, conflicts are parked as `CONFLICT` (never overwritten), and rows
 stranded `SYNCING` by a crash are released on the next sync and count as attempted.
 
 `expoAdapter` runs writes one at a time, because SQLite answers a second simultaneous writer with "database is locked".

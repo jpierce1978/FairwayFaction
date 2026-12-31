@@ -318,17 +318,17 @@ in silent mode, the preview on screen is unaffected.
 
 ## Simulated rounds
 
-**D-80 · A change that could not be sent waits forever; only a rejected one stops.**
+**D-110 · A change that could not be sent waits forever; only a rejected one stops.**
 Before, five failed attempts marked a change `FAILED`, and simulated rounds with weak signal left scores stranded on the phone. No answer
 says nothing about the change itself, so it stays `PENDING`. An entity's changes go out one at a time in order, so a resent older score
 cannot replace a newer one. A change that was being sent when the app closed counts as possibly delivered, so clearing that score still
 queues a `DELETE`.
 
-**D-81 · Simulated rounds are checked by a second scorekeeper.**
+**D-111 · Simulated rounds are checked by a second scorekeeper.**
 `tests/helpers/handScorer.ts` scores paper cards from the written rules and never imports from `src`, so the app is not checked against
 itself. Every random round has a seed, shown when it fails, that plays it again exactly.
 
-**D-82 · The browser build's backup is split into parts once it outgrows one document.**
+**D-112 · The browser build's backup is split into parts once it outgrows one document.**
 The hosting page refuses a document over 256 KiB, and the backup holds every round on the phone: one finished round takes about 72 KB for
 four golfers and 234 KB for sixteen. Up to 200,000 characters it stays one document. Beyond that the parts are saved first, under new names,
 and the main document names them last, so a save cut short leaves the previous copy whole. Replaced parts are deleted two minutes later,
