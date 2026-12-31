@@ -86,6 +86,30 @@ export class MutationQueue {
   }
 
   /**
+   * Forget an entity that was created and removed before any sync attempt. `writes` is how many
+   * mutations it has queued over its life (its version): fewer rows than that means some were
+   * synced and purged. Returns false, and changes nothing, when any may have reached the cloud.
+   */
+  async discardUnsent(
+    executor: SqlExecutor,
+    entityType: SyncedEntityType,
+    entityId: string,
+    writes: number,
+  ): Promise<boolean> {
+    const counts = await executor.get<{ total: number; unsent: number | null }>(
+      `SELECT COUNT(*) AS total, SUM(status = 'PENDING' AND retry_count = 0) AS unsent
+       FROM local_mutations WHERE entity_type = ? AND entity_id = ?`,
+      [entityType, entityId],
+    );
+    if (!counts || counts.total !== writes || counts.unsent !== writes) return false;
+    await executor.run('DELETE FROM local_mutations WHERE entity_type = ? AND entity_id = ?', [
+      entityType,
+      entityId,
+    ]);
+    return true;
+  }
+
+  /**
    * Atomically take up to `limit` PENDING mutations (oldest first) and mark them SYNCING.
    * Order matters: later edits to an entity must never overtake earlier ones.
    */

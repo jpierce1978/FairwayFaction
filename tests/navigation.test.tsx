@@ -4,14 +4,15 @@ import RoundLayout from '@/app/round/[roundId]/_layout';
 import HomeRoute from '@/app/(tabs)/index';
 import PlayRoute from '@/app/(tabs)/play';
 import GroupsRoute from '@/app/(tabs)/groups';
-import ScoreRoute from '@/app/round/[roundId]/score';
 import GamesRoute from '@/app/round/[roundId]/games';
 import GpsRoute from '@/app/round/[roundId]/gps';
 import RoundRoute from '@/app/round/[roundId]/round';
 import { View } from 'react-native';
 
-// MeScreen needs app services (SQLite); the navigation shell test substitutes a plain view for it.
+// These screens need app services (SQLite); the navigation shell test substitutes plain views.
+// The Score screen is covered by scoreScreen.test.tsx.
 const MeStub = () => <View testID="me-stub" />;
+const ScoreStub = () => <View testID="score-stub" />;
 
 const routes = {
   '(tabs)/_layout': TabsLayout,
@@ -20,7 +21,7 @@ const routes = {
   '(tabs)/groups': GroupsRoute,
   '(tabs)/me': MeStub,
   'round/[roundId]/_layout': RoundLayout,
-  'round/[roundId]/score': ScoreRoute,
+  'round/[roundId]/score': ScoreStub,
   'round/[roundId]/games': GamesRoute,
   'round/[roundId]/gps': GpsRoute,
   'round/[roundId]/round': RoundRoute,

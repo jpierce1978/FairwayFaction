@@ -71,8 +71,7 @@ export class InvalidScoreError extends Error {
 }
 
 /**
- * The local-first write path for golf scores (architecture only in Milestone 1;
- * no UI calls this yet). One SQLite transaction: upsert the ScoreEvent AND queue
+ * The local-first write path for golf scores. One SQLite transaction: upsert the ScoreEvent AND queue
  * its sync mutation. The network is never involved; the UI and game recalculation
  * read the committed local row.
  */
@@ -143,6 +142,30 @@ export class ScoreRepository {
         payload: scoreToPayload(saved),
       });
       return saved;
+    });
+  }
+
+  /**
+   * Remove a score, for undoing a first entry or clearing a mistake. A score whose mutations
+   * were never sent is dropped together with them, so the cloud never hears about it; once
+   * any has been attempted, a DELETE is queued behind them instead. Clearing a hole that has
+   * no score does nothing.
+   */
+  async clearScore(roundPlayerId: RoundPlayerId, holeId: HoleId): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const existing = await tx.get<ScoreRow>(
+        'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
+        [roundPlayerId, holeId],
+      );
+      if (!existing) return;
+      await tx.run('DELETE FROM score_events WHERE id = ?', [existing.id]);
+      if (await this.queue.discardUnsent(tx, 'score_event', existing.id, existing.version)) return;
+      await this.queue.enqueue(tx, {
+        entityType: 'score_event',
+        entityId: existing.id,
+        operation: 'DELETE',
+        payload: { id: existing.id, roundId: existing.round_id, roundPlayerId, holeId },
+      });
     });
   }
 

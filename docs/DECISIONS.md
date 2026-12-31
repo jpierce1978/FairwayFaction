@@ -109,3 +109,31 @@ The workspace was not a repo and Milestone 1 did not request one. `.gitignore` i
 The App Store's Expo Go runs only the current SDK, so staying on 57 blocked free testing on an iPhone. Versions come from Expo's
 SDK 58 list. `@react-native/jest-preset` is now a direct dev dependency because `jest-expo` 58 requires it as a peer. Expect the
 same step for each new SDK while testing relies on Expo Go; SDK 59 is due in early January 2027.
+
+## Live Score
+
+D-23 and D-24 are used by the scoring engine branch.
+
+**D-25 · A score is shown as entered only after SQLite commits it, and changes save strictly in tap order.**
+No optimistic UI: the local write is fast, and a golfer must never see a score that was not saved. A failed save says which score,
+and leaves the previous one showing. Undo steps back through every change made since the screen opened.
+
+**D-26 · Undoing a first entry removes the score.**
+`ScoreRepository.clearScore` drops the row together with its queued mutations when none was ever sent. Otherwise it queues a `DELETE`.
+Open for the sync milestone: RLS lets only round managers delete `score_events`, so the cloud would reject that `DELETE` from an
+ordinary foursome scorer. Changing the policy, or sending a "cleared" marker instead, needs the owner's decision.
+
+**D-27 · Holes do not advance by themselves.**
+UX_SPEC §22 asks for testing with real golfers before locking this. Next Hole becomes the primary button once everyone has a score.
+Next wraps from the last hole to the first, and reopening resumes after the last hole scored, so shotgun starts work.
+
+**D-28 · Scoring is open while a round is `ACTIVE` or `FINALIZING`; other statuses are view only.**
+This is a screen rule, not a server one (D-12). Correcting a completed round belongs with Round Check.
+
+**D-29 · The sync service is not triggered after a score.**
+There is no transport yet, and each attempt counts as a failure, so five would mark a score's mutation `FAILED` (it stays on the
+phone but would not retry by itself). The screen says "Saved on this phone" and never claims a score is synced.
+
+**D-30 · Home's simulated round is a real local round in development builds.**
+`src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It exists because Start Round is not
+built, and it is unreachable in production builds.
