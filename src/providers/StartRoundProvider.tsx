@@ -19,6 +19,7 @@ import {
   resolveGuest,
   setupForFaction,
   setupFromRound,
+  splitNames,
   togglePlayer,
   validateSetup,
   type RoundSetup,
@@ -55,8 +56,8 @@ export interface StartRoundReady {
   /** What still stops the round from starting. */
   issues: ValidationIssue[];
   change(update: (setup: RoundSetup) => RoundSetup): void;
-  /** Returns why the guest could not be added, or null. */
-  addGuest(name: string): string | null;
+  /** One name, or several with commas. Returns why nobody was added, or null once all were. */
+  addGuests(names: string): string | null;
   /** Saves the course on this phone and picks it. Rejects when it was not saved. */
   addCourse(input: NewCourseInput): Promise<void>;
   /** Saves the round. Rejects, changing nothing, when it was not saved. */
@@ -180,15 +181,18 @@ export function StartRoundProvider({
       registry,
       issues: validation.valid ? [] : validation.issues,
       change,
-      addGuest(name) {
-        const guest = resolveGuest(setup, people, name, generateId);
-        if (!guest.ok) return guest.message;
-        const { player } = guest;
-        setLoaded({
-          ...loaded,
-          setup: togglePlayer(setup, player),
-          people: people.includes(player) ? people : [...people, player],
-        });
+      addGuests(names) {
+        let next = { setup, people };
+        for (const name of splitNames(names)) {
+          const guest = resolveGuest(next.setup, next.people, name, generateId);
+          if (!guest.ok) return guest.message;
+          const { player } = guest;
+          next = {
+            setup: togglePlayer(next.setup, player),
+            people: next.people.includes(player) ? next.people : [...next.people, player],
+          };
+        }
+        setLoaded({ ...loaded, ...next });
         return null;
       },
       async addCourse(input) {

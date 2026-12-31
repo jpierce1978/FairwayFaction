@@ -7,7 +7,8 @@ import {
   openMessages,
 } from '@/domains/rounds/finish';
 import { describeRecentRound } from '@/domains/rounds/home';
-import { createDevelopmentRegistry, createProductionRegistry } from '@/games';
+import { createProductionRegistry } from '@/games';
+import { createTestRegistry } from './helpers/lowTotal';
 import { BEST_BALL_KEY, TWO_LOW_BALLS_CONFIG } from '@/games/best-ball';
 import type { AnyGameModule, RoundContext } from '@/games/core/types';
 import { DEFAULT_STROKE_PLAY_CONFIG, STROKE_PLAY_KEY } from '@/games/stroke-play';
@@ -177,8 +178,15 @@ describe('Results', () => {
     ]);
     expect(results.teams).toEqual(['Team A: A1, A2', 'Team B: B1, B2']);
     expect(results.games[0]!.headline).toBe('Tiebreak needed');
-    expect(results.games[0]!.lines[0]).toBe('Front #1: Team A wins (35, -1)');
-    expect(results.games[0]!.lines[1]).toBe('Front #2: Team B wins (36, E)');
+    const boards = results.games[0]!.boards;
+    expect(boards.slice(0, 2).map((b) => [b.title, b.status])).toEqual([
+      ['Front #1', 'Team A wins (35, -1)'],
+      ['Front #2', 'Team B wins (36, E)'],
+    ]);
+    expect(boards[0]!.rows.map((r) => [r.position, r.name, r.score, r.detail])).toEqual([
+      ['1', 'Team A', '35 (-1)', 'A1, A2'],
+      ['2', 'Team B', '36 (E)', 'B1, B2'],
+    ]);
     expect(results.games[0]!.notes).toEqual([
       'Back #1 requires a tiebreak. It counts as a tie, with no winner.',
       'Back #2 requires a tiebreak. It counts as a tie, with no winner.',
@@ -215,7 +223,7 @@ describe('RoundRepository.finishRound', () => {
       [ROUND],
     );
     queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
-    const all = createDevelopmentRegistry();
+    const all = createTestRegistry();
     rounds = new RoundRepository(db, queue, all, sequentialIds('res'), fixedClock(NOW));
     scores = new ScoreRepository(db, queue, DEVICE, sequentialIds('s'), fixedClock());
   });

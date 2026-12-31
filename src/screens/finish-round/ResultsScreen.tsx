@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, EmptyState, LinkRow, Screen, Text } from '@/components/ui';
+import { GameStandingsCard, PuttingCard } from '@/components/round/Standings';
 import { buildRoundResults } from '@/domains/rounds/finish';
 import { useFactions } from '@/hooks/useFactions';
 import type { LoadedRound } from '@/hooks/useRound';
@@ -99,21 +100,9 @@ function Results({ round }: { round: LoadedRound }) {
       </Card>
 
       {results.games.map((game) => (
-        <Card key={game.id} className="gap-1">
-          <Text variant="label" tone="muted">
-            {game.name.toUpperCase()}
-          </Text>
-          <Text variant="heading">{game.headline}</Text>
-          {game.lines.map((line) => (
-            <Text key={line}>{line}</Text>
-          ))}
-          {game.notes.map((note) => (
-            <Text key={note} variant="caption" tone="muted">
-              {note}
-            </Text>
-          ))}
-        </Card>
+        <GameStandingsCard key={game.id} game={game} />
       ))}
+      <PuttingCard board={results.putting} />
 
       {results.teams.length > 0 ? (
         <Card className="gap-1">

@@ -7,9 +7,9 @@ import RoundRoute from '@/app/round/[roundId]/round';
 import ScoreRoute from '@/app/round/[roundId]/score';
 import RoundCheckRoute from '@/app/round-check/[roundId]';
 import ResultsRoute from '@/app/round-results/[roundId]';
-import { ensurePracticeRound } from '@/dev/practiceRound';
-import { MOCK_ACTIVE_ROUND_ID } from '@/dev/mockData';
-import { createDevelopmentRegistry } from '@/games';
+import { seedOldPracticeRound } from './helpers/practiceRound';
+import { PRACTICE_ROUND_ID } from '@/dev/practiceRound';
+import { createTestRegistry } from './helpers/lowTotal';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
@@ -75,7 +75,7 @@ describe('Finish Round', () => {
       [ROUND],
     );
     const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
-    const registry = createDevelopmentRegistry();
+    const registry = createTestRegistry();
     const services = {
       db,
       registry,
@@ -205,8 +205,8 @@ describe('Finish Round', () => {
     expect(empty.view.queryByRole('button', { name: /^Finish/ })).toBeNull();
     await empty.view.unmount();
 
-    await ensurePracticeRound(db, USER);
-    const { view } = await open(`/round/${MOCK_ACTIVE_ROUND_ID}/round`);
+    await seedOldPracticeRound(db, USER);
+    const { view } = await open(`/round/${PRACTICE_ROUND_ID}/round`);
     expect(await view.findByText(/practice round with sample data/)).toBeTruthy();
     expect(view.queryByRole('button', { name: 'Finish Round' })).toBeNull();
   });

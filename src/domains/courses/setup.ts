@@ -19,6 +19,11 @@ export interface NewCourseInput {
 export const COURSE_NAME_MAX_LENGTH = 60;
 export const PAR_CHOICES = [3, 4, 5, 6] as const;
 
+/** What a round is called when the golfer doesn't name the course, e.g. "Quick Round Dec 31". */
+export function quickRoundName(now: Date): string {
+  return `Quick Round ${now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+}
+
 export function totalPar(pars: readonly number[]): number {
   return pars.reduce((sum, par) => sum + par, 0);
 }

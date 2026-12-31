@@ -14,8 +14,8 @@ import StartRoundRoute from '@/app/start-round/index';
 import NewCourseRoute from '@/app/start-round/new-course';
 import PlayersRoute from '@/app/start-round/players';
 import TeamsRoute from '@/app/start-round/teams';
-import { ensurePracticeRound } from '@/dev/practiceRound';
-import { createDevelopmentRegistry } from '@/games';
+import { seedOldPracticeRound } from './helpers/practiceRound';
+import { createTestRegistry } from './helpers/lowTotal';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
@@ -76,7 +76,7 @@ describe('Start Round', () => {
   beforeEach(async () => {
     db = await migratedDb();
     const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
-    const registry = createDevelopmentRegistry();
+    const registry = createTestRegistry();
     courses = new CourseRepository(db, queue, sequentialIds('c'));
     const services = {
       db,
@@ -118,8 +118,8 @@ describe('Start Round', () => {
 
     await press(view, 'button', /^Players: 1 player/);
     for (const name of ['Paul', 'Leah', 'Enrique']) {
-      await fireEvent.changeText(view.getByLabelText('Add a guest'), name);
-      await press(view, 'button', 'Add Guest');
+      await fireEvent.changeText(view.getByLabelText('Add guests'), name);
+      await press(view, 'button', 'Add Guests');
     }
     expect(view.getByText('4 players selected')).toBeTruthy();
     await press(view, 'button', 'Done');
@@ -238,11 +238,11 @@ describe('Start Round', () => {
     await press(view, 'radio', /^Surrey Hills/);
     await press(view, 'button', /^Players/);
     for (const name of ['Paul', 'Leah', 'Enrique', 'Bob']) {
-      await fireEvent.changeText(view.getByLabelText('Add a guest'), name);
-      await press(view, 'button', 'Add Guest');
+      await fireEvent.changeText(view.getByLabelText('Add guests'), name);
+      await press(view, 'button', 'Add Guests');
     }
-    await fireEvent.changeText(view.getByLabelText('Add a guest'), 'bob');
-    await press(view, 'button', 'Add Guest');
+    await fireEvent.changeText(view.getByLabelText('Add guests'), 'bob');
+    await press(view, 'button', 'Add Guests');
     expect(view.getByText(/bob is already playing/)).toBeTruthy();
     await press(view, 'button', 'Done');
     expect(await view.findByText('Group 1: JP, Paul, Leah\nGroup 2: Enrique, Bob')).toBeTruthy();
@@ -253,17 +253,72 @@ describe('Start Round', () => {
     expect(view.getByText('Bob')).toBeTruthy();
   });
 
+  it('starts eight golfers on teams in a Quick Round, then corrects a par and keeps it', async () => {
+    const { view, nav } = await open('/start-round');
+    await press(view, 'button', /^Course/);
+    await press(view, 'button', 'Quick Round, 18 holes');
+    await waitFor(() => expect(nav).toHavePathname('/start-round'));
+    expect(view.getByText(/^Quick Round \w+ \d+$/)).toBeTruthy();
+    await press(view, 'button', /^Players/);
+    await fireEvent.changeText(
+      view.getByLabelText('Add guests'),
+      'Paul, Leah, Sam, Ann, Bob, Mike and Enrique',
+    );
+    await press(view, 'button', 'Add Guests');
+    expect(view.getByText('8 players selected')).toBeTruthy();
+    await press(view, 'button', 'Done');
+    await press(view, 'button', /^Games/);
+    await press(view, 'checkbox', /^Stroke Play/);
+    await press(view, 'checkbox', /^Team Best Ball/);
+    await press(view, 'button', 'Done');
+    expect(
+      await view.findByText('Team 1: JP, Paul, Leah, Sam\nTeam 2: Ann, Bob, Mike, Enrique'),
+    ).toBeTruthy();
+    await press(view, 'button', 'Start Round');
+
+    await press(view, 'button', 'JP, 4, Par');
+    await view.findByText('JP: 4 on hole 1');
+    await press(view, 'button', /^Hole 1, Par 4/);
+    await press(view, 'button', 'Hole 1 is a par 5');
+    expect(await view.findByText('Par 5')).toBeTruthy();
+    expect(view.getByText('-1 thru 1')).toBeTruthy();
+    await view.unmount();
+
+    const [round] = await db.all<{ id: string }>('SELECT id FROM rounds');
+    const again = await open(`/round/${round!.id}/score`);
+    expect(await again.view.findByText('-1 thru 1')).toBeTruthy();
+    expect(await db.all('SELECT hole_number AS n, par FROM holes WHERE par <> 4')).toEqual([
+      { n: 1, par: 5 },
+    ]);
+
+    // Once a round on it is finished, its pars can't rewrite the result.
+    await db.exec("UPDATE rounds SET status = 'COMPLETE'");
+    const [saved] = await courses.list();
+    await expect(courses.setPar(saved!.holes[0]!.id, 3)).rejects.toThrow('finished round');
+  });
+
+  it('adds none of the names when one of them is already playing', async () => {
+    const { view } = await open('/start-round/players');
+    await fireEvent.changeText(await view.findByLabelText('Add guests'), 'Paul, jp');
+    await press(view, 'button', 'Add Guests');
+    expect(view.getByText(/jp is already playing/)).toBeTruthy();
+    expect(view.getByText('1 player selected')).toBeTruthy();
+  });
+
   it('keeps the development practice round out of real setup', async () => {
-    await ensurePracticeRound(db, USER);
+    await seedOldPracticeRound(db, USER);
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course: Choose a course/);
-    expect(await view.findByText('No courses yet.')).toBeTruthy();
+    expect(await view.findByText('Quick Round')).toBeTruthy();
+    expect(view.queryByRole('radio')).toBeNull();
     await view.unmount();
-    const listed = jest.spyOn(mockServices.rounds, 'listInProgress');
     const play = await open('/play');
-    await waitFor(() => expect(listed).toHaveBeenCalled());
-    expect(await listed.mock.results[0]!.value).toHaveLength(1); // on the phone, but not shown
+    expect(await play.view.findByText('Practice Round')).toBeTruthy(); // kept, but set apart
     expect(play.view.queryByText('ROUND IN PROGRESS')).toBeNull();
+    await play.view.unmount();
+    const home = await open('/');
+    await home.view.findByText('No rounds yet.');
+    expect(home.view.queryByText('ROUND IN PROGRESS')).toBeNull();
   });
 
   it('explains when setup cannot be read, and recovers', async () => {

@@ -170,6 +170,15 @@ export function resolveGuest(
   return { ok: true, player: existing ?? guestPlayer(generateId(), name) };
 }
 
+/** Several names at once, as typed or dictated: "Paul, Leah and Sam". */
+export function splitNames(typed: string): string[] {
+  const names = typed
+    .split(/[,;\n]|\sand\s|\s&\s/i)
+    .map((name) => name.replace(/^\s*and\s+/i, '').trim())
+    .filter(Boolean);
+  return names.length > 0 ? names : [''];
+}
+
 export function toggleGame(setup: RoundSetup, game: PlayableGame): RoundSetup {
   const { key } = game.module;
   const games = setup.games.some((g) => g.key === key)

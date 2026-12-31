@@ -7,7 +7,7 @@ import ResultsRoute from '@/app/round-results/[roundId]';
 import GolferRoute from '@/app/statistics/[personId]';
 import StatisticsRoute from '@/app/statistics/index';
 import StandingsRoute from '@/app/statistics/standings';
-import { createDevelopmentRegistry } from '@/games';
+import { createTestRegistry } from './helpers/lowTotal';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { StatisticsRepository } from '@/infrastructure/database/sqlite/repositories/statisticsRepository';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
@@ -44,7 +44,7 @@ const press = async (view: View_, name: string | RegExp, role = 'button') =>
 
 describe('statistics screens', () => {
   let db: SqlDatabase;
-  const registry = createDevelopmentRegistry();
+  const registry = createTestRegistry();
   beforeEach(async () => {
     db = await migratedDb();
     const mutationQueue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });

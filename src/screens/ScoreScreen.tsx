@@ -22,6 +22,7 @@ import {
   type ScoreEntryViewModel,
   type ScoringGroup,
 } from '@/domains/scoring/entry';
+import { PAR_CHOICES } from '@/domains/courses/setup';
 import type { AwardKey } from '@/domains/scoring/awards';
 import { formatPutts, type PuttTracking } from '@/domains/scoring/putts';
 import type { GameStatusLine } from '@/domains/games/status';
@@ -133,6 +134,7 @@ function Scorecard({
         choosingHole={choosingHole}
         onToggleHoles={() => setChoosingHole((open) => !open)}
         onGoToHole={goToHole}
+        onPar={state.canSetPar ? state.setPar : undefined}
       />
       {talking ? (
         <BogeyPanel
@@ -223,11 +225,14 @@ function HoleHeader({
   choosingHole,
   onToggleHoles,
   onGoToHole,
+  onPar,
 }: {
   entry: ScoreEntryViewModel;
   choosingHole: boolean;
   onToggleHoles: () => void;
   onGoToHole: (id: HoleId) => void;
+  /** Left out when this person can't change the par. */
+  onPar?: (par: number) => void;
 }) {
   const colors = useThemeColors();
   const { hole, handicapIndex, teeLabel, previous, next } = entry;
@@ -240,7 +245,7 @@ function HoleHeader({
         <HoleStep direction="back" to={previous} onPress={() => onGoToHole(previous.id)} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Hole ${hole.holeNumber}, ${facts}. Choose another hole`}
+          accessibilityLabel={`Hole ${hole.holeNumber}, ${facts}. Choose another hole${onPar ? ' or change the par' : ''}`}
           accessibilityState={{ expanded: choosingHole }}
           onPress={onToggleHoles}
           className="min-h-touch flex-1 items-center justify-center active:opacity-80"
@@ -262,6 +267,22 @@ function HoleHeader({
         </Pressable>
         <HoleStep direction="forward" to={next} onPress={() => onGoToHole(next.id)} />
       </View>
+      {choosingHole && onPar ? (
+        <View className="flex-row items-center gap-2 px-2 pt-2">
+          <Text variant="label" tone="muted" maxFontSizeMultiplier={BUTTON_FONT_SCALE}>
+            Par
+          </Text>
+          {PAR_CHOICES.map((par) => (
+            <Choice
+              key={par}
+              label={`${par}`}
+              accessibilityLabel={`Hole ${hole.holeNumber} is a par ${par}`}
+              selected={par === hole.par}
+              onPress={() => onPar(par)}
+            />
+          ))}
+        </View>
+      ) : null}
       {choosingHole ? (
         <Grid>
           {entry.holes.map((h) => (

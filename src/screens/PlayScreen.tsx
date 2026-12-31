@@ -9,7 +9,7 @@ const GROUPS_SHOWN = 3;
 
 export function PlayScreen() {
   const router = useRouter();
-  const { rounds, failed, reload } = useRoundsInProgress();
+  const { rounds, practice, failed, reload } = useRoundsInProgress();
   const groups = startableFactions(useFactions().factions).slice(0, GROUPS_SHOWN);
   return (
     <Screen>
@@ -64,6 +64,20 @@ export function PlayScreen() {
         <Text tone="muted">Discover golf games, learn the rules and see how to score them.</Text>
         <Button label="Explore Games" variant="secondary" onPress={() => router.push('/games')} />
       </Card>
+      {practice ? (
+        <Card className="gap-2">
+          <Text variant="heading">Practice Round</Text>
+          <Text tone="muted">
+            Sample course and players from an early test build. Your scores in it are kept, and it
+            doesn&apos;t count in your statistics.
+          </Text>
+          <Button
+            label="Open Practice Round"
+            variant="secondary"
+            onPress={() => router.push(`/round/${practice.id}/score`)}
+          />
+        </Card>
+      ) : null}
       <Card className="gap-2">
         <Text variant="label">Coming in a later milestone</Text>
         {['Upcoming', 'Round History', 'Courses'].map((l) => (

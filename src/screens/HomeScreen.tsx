@@ -1,19 +1,15 @@
-import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Button, Card, EmptyState, Screen, StatusPill, Text } from '@/components/ui';
+import { Button, Card, EmptyState, Screen, Text } from '@/components/ui';
 import { useHomeData } from '@/hooks/useHomeData';
-import { MOCK_ACTIVE_ROUND_ID } from '@/dev/mockData';
 
 /**
  * Home answers "What do I need to care about right now?" (UX_SPEC §11).
  * Layout and priority come from the HomeViewModel; this component holds no business logic.
- * Rounds and groups are real; the next round is still development mock data.
  */
 export function HomeScreen() {
   const router = useRouter();
-  const [simulateActive, setSimulateActive] = useState(false);
-  const { viewModel: vm } = useHomeData({ withActiveRound: simulateActive });
+  const { viewModel: vm } = useHomeData();
 
   return (
     <Screen>
@@ -63,8 +59,8 @@ export function HomeScreen() {
       ) : (
         <Card>
           <EmptyState
-            title="No rounds yet."
-            message="Create a round or join a golf group to get started."
+            title={vm.recentRounds.length > 0 ? 'Ready for another round?' : 'No rounds yet.'}
+            message="Pick the course, players and games, then keep score."
             actionLabel="Start Round"
             onAction={() => router.push('/start-round')}
           />
@@ -117,25 +113,6 @@ export function HomeScreen() {
             </Pressable>
           ))}
         </View>
-      ) : null}
-
-      {__DEV__ ? (
-        <Card className="gap-2 bg-surface-muted">
-          <StatusPill label="Development data" tone="warning" />
-          <View className="min-h-touch flex-row items-center justify-between">
-            <Text variant="label">Simulate active round</Text>
-            <Switch
-              value={simulateActive}
-              onValueChange={setSimulateActive}
-              accessibilityLabel="Simulate active round"
-            />
-          </View>
-          <Button
-            variant="secondary"
-            label="Open active-round shell"
-            onPress={() => router.push(`/round/${MOCK_ACTIVE_ROUND_ID}/score`)}
-          />
-        </Card>
       ) : null}
     </Screen>
   );

@@ -1,5 +1,5 @@
 import * as Network from 'expo-network';
-import { createDevelopmentRegistry, createProductionRegistry, type GameRegistry } from '@/games';
+import { createProductionRegistry, type GameRegistry } from '@/games';
 import { createDevAuthService } from '@/infrastructure/auth/devAuthService';
 import type { AuthService } from '@/infrastructure/auth/authService';
 import { createSupabaseAuthService } from '@/infrastructure/auth/supabaseAuthService';
@@ -70,7 +70,7 @@ export async function createAppServices(): Promise<AppServices> {
         devSessionMemory(db),
       );
 
-  const registry = __DEV__ ? createDevelopmentRegistry() : createProductionRegistry();
+  const registry = createProductionRegistry();
   const mutationQueue = new MutationQueue({ deviceId, generateId });
   const syncService = new SyncService({
     db,

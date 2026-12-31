@@ -1,11 +1,12 @@
 import {
+  PAR_CHOICES,
   validateNewCourse,
   type CourseDetails,
   type NewCourseInput,
 } from '@/domains/courses/setup';
 import type { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import type { JsonObject } from '@/types/common';
-import { asId, type UserId } from '@/types/ids';
+import { asId, type HoleId, type UserId } from '@/types/ids';
 import type { IdGenerator } from '@/utils/ids';
 import type { SqlDatabase } from '../types';
 
@@ -24,6 +25,14 @@ export class InvalidCourseError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'InvalidCourseError';
+  }
+}
+
+/** A finished round used this par, so changing it would rewrite that round's result. */
+export class ParLockedError extends Error {
+  constructor() {
+    super('A finished round used this par.');
+    this.name = 'ParLockedError';
   }
 }
 
@@ -65,6 +74,30 @@ export class CourseRepository {
       });
     }
     return [...courses.values()];
+  }
+
+  /** Corrects one hole's par for every open round on the course. */
+  async setPar(holeId: HoleId, par: number): Promise<void> {
+    if (!PAR_CHOICES.some((choice) => choice === par))
+      throw new InvalidCourseError('Choose a par from 3 to 6.');
+    await this.db.transaction(async (tx) => {
+      const hole = await tx.get<{ course_id: string; hole_number: number; finished: number }>(
+        `SELECT h.course_id, h.hole_number, EXISTS (
+           SELECT 1 FROM rounds r WHERE r.course_id = h.course_id AND r.status = 'COMPLETE'
+         ) AS finished
+         FROM holes h WHERE h.id = ?`,
+        [holeId],
+      );
+      if (!hole) throw new InvalidCourseError('This hole is not on this phone.');
+      if (hole.finished) throw new ParLockedError();
+      await tx.run('UPDATE holes SET par = ? WHERE id = ?', [par, holeId]);
+      await this.queue.enqueue(tx, {
+        entityType: 'hole',
+        entityId: holeId,
+        operation: 'UPSERT',
+        payload: { id: holeId, courseId: hole.course_id, holeNumber: hole.hole_number, par },
+      });
+    });
   }
 
   /** The course, its holes and their sync mutations commit together. */

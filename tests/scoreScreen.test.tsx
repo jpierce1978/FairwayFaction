@@ -7,7 +7,7 @@ import { act, renderRouter, fireEvent, waitFor } from 'expo-router/testing-libra
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import ScoreRoute from '@/app/round/[roundId]/score';
 import GamesRoute from '@/app/round/[roundId]/games';
-import { createDevelopmentRegistry } from '@/games';
+import { createTestRegistry } from './helpers/lowTotal';
 import { BINGO_BANGO_BONGO_KEY, DEFAULT_BINGO_BANGO_BONGO_CONFIG } from '@/games/bingo-bango-bongo';
 import { DEFAULT_STROKE_PLAY_CONFIG, STROKE_PLAY_KEY } from '@/games/stroke-play';
 import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
@@ -39,7 +39,7 @@ function useDatabase(db: SqlDatabase, ids = 's') {
   const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds(`m-${ids}`) });
   const scores = new ScoreRepository(db, queue, DEVICE, sequentialIds(ids));
   const awards = new AwardRepository(db, queue, DEVICE, sequentialIds(`a-${ids}`));
-  mockServices = { db, scores, awards, registry: createDevelopmentRegistry() };
+  mockServices = { db, scores, awards, registry: createTestRegistry() };
   return { queue, scores };
 }
 
@@ -211,8 +211,8 @@ describe('Live Score screen', () => {
     await press(view, /Game status/);
     expect(await view.findByText('Updated from the scores and points you enter.')).toBeTruthy();
     expect(view.getByText('One point each')).toBeTruthy();
-    expect(view.getByText('1. JP: 2 pts thru 1')).toBeTruthy();
-    expect(view.getByText('2. JP: 5, +1 thru 1')).toBeTruthy();
+    expect(view.getByLabelText(/^1\. JP, 2 pts, Thru 1/)).toBeTruthy();
+    expect(view.getByLabelText('2. JP, 5 (+1), Thru 1')).toBeTruthy();
   });
 
   const tell = async (view: View_, text: string) => {

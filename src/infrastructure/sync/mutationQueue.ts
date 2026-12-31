@@ -44,8 +44,6 @@ export interface MutationQueueOptions {
   deviceId: DeviceId;
   generateId: IdGenerator;
   clock?: Clock;
-  /** After this many failed attempts a mutation becomes FAILED and stops retrying automatically. */
-  maxRetries?: number;
 }
 
 /**
@@ -57,13 +55,11 @@ export class MutationQueue {
   private readonly deviceId: DeviceId;
   private readonly generateId: IdGenerator;
   private readonly clock: Clock;
-  private readonly maxRetries: number;
 
   constructor(options: MutationQueueOptions) {
     this.deviceId = options.deviceId;
     this.generateId = options.generateId;
     this.clock = options.clock ?? systemClock;
-    this.maxRetries = options.maxRetries ?? 5;
   }
 
   async enqueue(executor: SqlExecutor, mutation: NewLocalMutation): Promise<LocalMutationId> {
@@ -111,11 +107,17 @@ export class MutationQueue {
 
   /**
    * Atomically take up to `limit` PENDING mutations (oldest first) and mark them SYNCING.
-   * Order matters: later edits to an entity must never overtake earlier ones.
+   * Order matters: later edits to an entity must never overtake earlier ones, so an entity's next
+   * change is only handed out once the one before it is settled.
    */
   async claimBatch(executor: SqlExecutor, limit: number): Promise<LocalMutation[]> {
     const rows = await executor.all<MutationRow>(
-      `SELECT * FROM local_mutations WHERE status = 'PENDING' ORDER BY rowid LIMIT ?`,
+      `SELECT * FROM local_mutations m
+       WHERE status = 'PENDING' AND NOT EXISTS (
+         SELECT 1 FROM local_mutations earlier
+         WHERE earlier.entity_type = m.entity_type AND earlier.entity_id = m.entity_id
+           AND earlier.rowid < m.rowid AND earlier.status IN ('PENDING', 'SYNCING'))
+       ORDER BY rowid LIMIT ?`,
       [limit],
     );
     if (rows.length === 0) return [];
@@ -140,19 +142,16 @@ export class MutationQueue {
     );
   }
 
-  /** Transient failure: back to PENDING with retryCount+1, or FAILED once retries are exhausted. */
-  async markRetry(executor: SqlExecutor, id: string, error: string): Promise<'PENDING' | 'FAILED'> {
-    const row = await executor.get<{ retry_count: number }>(
-      'SELECT retry_count FROM local_mutations WHERE id = ?',
-      [id],
-    );
-    const next = (row?.retry_count ?? 0) + 1;
-    const status = next >= this.maxRetries ? 'FAILED' : 'PENDING';
+  /**
+   * Transient failure: back to PENDING to be sent again. It never gives up, because a day of weak
+   * signal must not strand a score on the phone. Only a REJECTED change becomes FAILED.
+   */
+  async markRetry(executor: SqlExecutor, id: string, error: string): Promise<void> {
     await executor.run(
-      `UPDATE local_mutations SET status = ?, retry_count = ?, last_error = ? WHERE id = ?`,
-      [status, next, error, id],
+      `UPDATE local_mutations
+       SET status = 'PENDING', retry_count = retry_count + 1, last_error = ? WHERE id = ?`,
+      [error, id],
     );
-    return status;
   }
 
   async markFailed(executor: SqlExecutor, id: string, error: string): Promise<void> {
@@ -162,10 +161,14 @@ export class MutationQueue {
     );
   }
 
-  /** Crash recovery: anything left SYNCING by a previous process goes back to PENDING. */
+  /**
+   * Crash recovery: anything left SYNCING by a previous process goes back to PENDING. It may have
+   * reached the cloud, so it counts as an attempt and `discardUnsent` will not forget it.
+   */
   async releaseStuck(executor: SqlExecutor): Promise<number> {
     const { changes } = await executor.run(
-      `UPDATE local_mutations SET status = 'PENDING' WHERE status = 'SYNCING'`,
+      `UPDATE local_mutations SET status = 'PENDING', retry_count = retry_count + 1
+       WHERE status = 'SYNCING'`,
     );
     return changes;
   }

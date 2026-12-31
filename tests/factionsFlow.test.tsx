@@ -15,8 +15,6 @@ import StartRoundRoute from '@/app/start-round/index';
 import PlayersRoute from '@/app/start-round/players';
 import GolferRoute from '@/app/statistics/[personId]';
 import StandingsRoute from '@/app/statistics/standings';
-import { ensurePracticeRound } from '@/dev/practiceRound';
-import { createDevelopmentRegistry } from '@/games';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { FactionRepository } from '@/infrastructure/database/sqlite/repositories/factionRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
@@ -26,6 +24,8 @@ import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import { asId } from '@/types/ids';
 import { DEVICE, USER, migratedDb, sequentialIds } from './helpers/fixtures';
 import { PEOPLE, playRound } from './helpers/history';
+import { createTestRegistry } from './helpers/lowTotal';
+import { seedOldPracticeRound } from './helpers/practiceRound';
 import { PARS, parsPlus } from './helpers/scoring';
 
 let mockServices: { factions: FactionRepository; rounds: RoundRepository };
@@ -72,7 +72,7 @@ const press = async (
 
 describe('saved groups', () => {
   let db: SqlDatabase;
-  const registry = createDevelopmentRegistry();
+  const registry = createTestRegistry();
   beforeEach(async () => {
     db = await migratedDb();
     await db.run(`INSERT INTO profiles (user_id, display_name, updated_at) VALUES (?, 'JP', '')`, [
@@ -106,7 +106,7 @@ describe('saved groups', () => {
     });
 
   it('goes from no groups to a started round for a new one', async () => {
-    await ensurePracticeRound(db, USER);
+    await seedOldPracticeRound(db, USER);
     const view = await open('/groups');
     await press(view, 'New Group');
     await press(view, 'Save Group');
@@ -143,9 +143,6 @@ describe('saved groups', () => {
   });
 
   it('lists real groups on Home and Play, one tap from its usual round', async () => {
-    const home = await open('/');
-    expect(home.queryByText('Family Scramble')).toBeNull();
-    await home.unmount();
     await saveGroup();
     const again = await open('/');
     expect(await again.findByRole('button', { name: 'Saturday Golf, 2 golfers' })).toBeTruthy();

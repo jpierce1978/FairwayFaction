@@ -1,7 +1,9 @@
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Card, EmptyState, Screen, Text } from '@/components/ui';
+import { GameStandingsCard, PuttingCard } from '@/components/round/Standings';
+import { Card, EmptyState, Screen, StatusPill, Text } from '@/components/ui';
 import { buildRoundGames } from '@/domains/rounds/finish';
+import { puttingBoard } from '@/domains/scoring/putts';
 import { useRoundId } from '@/providers/RoundIdProvider';
 import { useServices } from '@/providers/ServicesProvider';
 import { RoundGate } from './finish-round/RoundGate';
@@ -13,43 +15,31 @@ export function RoundGamesScreen() {
   const { registry } = useServices();
   return (
     <RoundGate key={roundId} roundId={roundId}>
-      {({ context, instances }) =>
-        instances.length === 0 ? (
-          <Screen>
-            <EmptyState
-              title="No games in this round."
-              message="The app is just keeping score. Choose games when you start the next round."
-              actionLabel="Back to Scores"
-              onAction={() => router.navigate(`/round/${roundId}/score`)}
-            />
-          </Screen>
-        ) : (
-          <Screen>
-            <View>
-              <Text variant="title" accessibilityRole="header">
-                Games
-              </Text>
-              <Text tone="muted">Updated from the scores and points you enter.</Text>
-            </View>
-            {buildRoundGames(registry, context, instances).map((game) => (
-              <Card key={game.id} className="gap-1">
-                <Text variant="label" tone="muted">
-                  {game.name.toUpperCase()}
-                </Text>
-                {game.rules ? (
-                  <Text variant="caption" tone="muted">
-                    {game.rules}
-                  </Text>
-                ) : null}
-                <Text variant="heading">{game.headline}</Text>
-                {game.lines.map((line) => (
-                  <Text key={line}>{line}</Text>
-                ))}
-              </Card>
-            ))}
-          </Screen>
-        )
-      }
+      {({ context, instances, isPractice }) => (
+        <Screen>
+          <View>
+            <Text variant="title" accessibilityRole="header">
+              Games
+            </Text>
+            <Text tone="muted">Updated from the scores and points you enter.</Text>
+            {isPractice ? <StatusPill label="Practice round (sample data)" /> : null}
+          </View>
+          {instances.length === 0 ? (
+            <Card>
+              <EmptyState
+                title="No games in this round."
+                message="The app is just keeping score. Choose games when you start the next round."
+                actionLabel="Back to Scores"
+                onAction={() => router.navigate(`/round/${roundId}/score`)}
+              />
+            </Card>
+          ) : null}
+          {buildRoundGames(registry, context, instances).map((game) => (
+            <GameStandingsCard key={game.id} game={game} live />
+          ))}
+          <PuttingCard board={puttingBoard(context)} />
+        </Screen>
+      )}
     </RoundGate>
   );
 }

@@ -18,7 +18,7 @@ function Players({ state }: { state: StartRoundReady }) {
   const [error, setError] = useState<string | null>(null);
 
   const addGuest = () => {
-    const problem = state.addGuest(guest);
+    const problem = state.addGuests(guest);
     setError(problem);
     if (!problem) setGuest('');
   };
@@ -45,21 +45,21 @@ function Players({ state }: { state: StartRoundReady }) {
         ))}
       </View>
       <TextField
-        label="Add a guest"
+        label="Add guests"
         value={guest}
         onChangeText={(text) => {
           setGuest(text);
           setError(null);
         }}
         error={error}
-        placeholder="Name"
+        placeholder="Paul, Leah, Sam"
         autoCapitalize="words"
         autoCorrect={false}
         submitBehavior="submit"
         returnKeyType="done"
         onSubmitEditing={addGuest}
       />
-      <Button label="Add Guest" variant="secondary" onPress={addGuest} />
+      <Button label="Add Guests" variant="secondary" onPress={addGuest} />
       <Text variant="label" className="text-center" accessibilityLiveRegion="polite">
         {count === 0
           ? 'Select at least one player.'

@@ -4,8 +4,8 @@ import { validatePlayerSelection, validateTeamStructure } from '@/domains/rounds
 import { validateRoundStart } from '@/domains/rounds/startCondition';
 import { validateScoreInput } from '@/domains/scoring/validation';
 import { mergeValidation, VALID } from '@/types/validation';
-import { createDevelopmentRegistry, createGameRegistry } from '@/games';
-import { LOW_TOTAL_KEY } from '@/games/sample/lowTotal';
+import { createGameRegistry } from '@/games';
+import { createTestRegistry, LOW_TOTAL_KEY } from './helpers/lowTotal';
 import type { RoundPlayer, RoundTeam, RoundTeamMember } from '@/domains/rounds/types';
 import type { GameInstance } from '@/domains/games/types';
 import type { RoundContext } from '@/games/core/types';
@@ -129,7 +129,7 @@ describe('round validation', () => {
   });
 
   describe('round start condition', () => {
-    const registry = createDevelopmentRegistry();
+    const registry = createTestRegistry();
     const context = contextWith({ players: [player('a')] });
     const instance = (config: object, key = LOW_TOTAL_KEY): GameInstance => ({
       id: asId<'GameInstanceId'>('gi'),
