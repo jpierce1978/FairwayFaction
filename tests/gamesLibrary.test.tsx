@@ -25,10 +25,10 @@ const routes = {
   'round/[roundId]/round': Empty,
 };
 
-/** See navigation.test.tsx: the promise carries pathname helpers, the awaited value the queries. */
+/** The rendered result carries both the queries and the pathname helpers. */
 async function open(initialUrl: string) {
-  const nav = renderRouter(routes, { initialUrl });
-  return { nav, view: await nav };
+  const view = await renderRouter(routes, { initialUrl });
+  return { nav: view, view };
 }
 
 describe('Games Library navigation', () => {
