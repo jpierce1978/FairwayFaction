@@ -70,12 +70,15 @@ write → load context → recalculate loop.
 round status, game statuses, decided `game_results` and their mutations together. `reopenRound` reverses it. After that, score writes to a
 round that is not open are refused.
 
-`MutationQueue` guarantees: FIFO claim (`rowid` order), claimed rows become `SYNCING`, transient failures
-return to `PENDING` with `retryCount+1` until `maxRetries` then `FAILED`, conflicts are parked as `CONFLICT`
-(never overwritten), and rows stranded `SYNCING` by a crash are released on the next sync.
+`MutationQueue` guarantees: FIFO claim (`rowid` order), an entity's next change is claimed only once the one before
+it is settled, claimed rows become `SYNCING`, transient failures return to `PENDING` with `retryCount+1` and never
+give up (D-80), rejected changes become `FAILED`, conflicts are parked as `CONFLICT` (never overwritten), and rows
+stranded `SYNCING` by a crash are released on the next sync and count as attempted.
+
+`expoAdapter` runs writes one at a time, because SQLite answers a second simultaneous writer with "database is locked".
 
 `SyncService` coalesces concurrent calls, skips cleanly when offline, never holds a DB transaction across
-network I/O, and stops draining when a pass makes no forward progress. **No real transport exists yet**:
+network I/O, and stops draining for now when anything has to be sent again. **No real transport exists yet**:
 the app wires `unconfiguredTransport`, which reports every push as a retryable failure so nothing is ever dropped.
 
 > Note for the sync milestone: queued payloads are camelCase domain objects. The Supabase transport must map
@@ -150,30 +153,32 @@ and that nothing changed since the preview. `components/bogey/BogeyPanel` is the
 
 ## 9. Testing
 
-| Suite                | What it proves                                                                                                 |
-| -------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `migrations`         | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints    |
-| `mutationQueue`      | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour               |
-| `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation                 |
-| `scoreEntry`         | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                      |
-| `scoreScreen`        | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                       |
-| `scoreCommand`       | known sentences → scores, putts, points, holes and corrections, and what Bogey must ask about                  |
-| `scorePlan`          | Bogey's preview, saving whole or not at all, duplicates, changed scores, who may score, undo                   |
-| `setupCommand`       | known sentences → players, teams, groups and swaps                                                             |
-| `startRound`         | setup rules, teams and groups, saving a round whole or not at all, repeating the last round                    |
-| `startRoundFlow`     | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                      |
-| `finishRound`        | Round Check items, results, saving once, rollback, refusing unseen changes, reopening, score lock              |
-| `finishRoundFlow`    | last score → Round Check → Results → Home on real SQLite, fixing a missing score, reopening, failures          |
-| `statistics`         | known-answer averages, wins, head-to-head and standings; part rounds, corrections, who may see which rounds    |
-| `statisticsFlow`     | Statistics, Standings and golfer screens on real SQLite, from Me and Groups, empty and failed states           |
-| `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                       |
-| `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                              |
-| `games`              | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings |
-| `permissions`        | capability resolution                                                                                          |
-| `home`, `navigation` | Home priority order/staleness; real route components: 4 main tabs vs 4 round tabs                              |
-| `designTokens`       | CSS vars ⇄ TS tokens ⇄ Tailwind config in sync; WCAG AA contrast of text pairs                                 |
-| `auth`               | dev auth, chunked secure storage, config                                                                       |
-| `supabase`           | migrations on real Postgres (PGlite) and RLS behaviour per role                                                |
+| Suite                                                                               | What it proves                                                                                                  |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `migrations`                                                                        | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints     |
+| `mutationQueue`                                                                     | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour                |
+| `roundSimulation`, `liveRoundSimulation`, `connectivitySimulation`, `fullRoundFlow` | whole seeded rounds, checked against `helpers/handScorer`, a separate scorekeeper that never imports from `src` |
+| `expoAdapter`                                                                       | simultaneous writes through the device adapter, with real SQLite locks                                          |
+| `writeFlow`                                                                         | local-first score write, version bump on correction, rollback, write → context → recalculation                  |
+| `scoreEntry`                                                                        | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                       |
+| `scoreScreen`                                                                       | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                        |
+| `scoreCommand`                                                                      | known sentences → scores, putts, points, holes and corrections, and what Bogey must ask about                   |
+| `scorePlan`                                                                         | Bogey's preview, saving whole or not at all, duplicates, changed scores, who may score, undo                    |
+| `setupCommand`                                                                      | known sentences → players, teams, groups and swaps                                                              |
+| `startRound`                                                                        | setup rules, teams and groups, saving a round whole or not at all, repeating the last round                     |
+| `startRoundFlow`                                                                    | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                       |
+| `finishRound`                                                                       | Round Check items, results, saving once, rollback, refusing unseen changes, reopening, score lock               |
+| `finishRoundFlow`                                                                   | last score → Round Check → Results → Home on real SQLite, fixing a missing score, reopening, failures           |
+| `statistics`                                                                        | known-answer averages, wins, head-to-head and standings; part rounds, corrections, who may see which rounds     |
+| `statisticsFlow`                                                                    | Statistics, Standings and golfer screens on real SQLite, from Me and Groups, empty and failed states            |
+| `domainValidation`                                                                  | auth/profile/faction/score/player/team/round-start rules                                                        |
+| `gameRegistry`                                                                      | registry semantics, engine isolation + determinism, sample module                                               |
+| `games`                                                                             | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings  |
+| `permissions`                                                                       | capability resolution                                                                                           |
+| `home`, `navigation`                                                                | Home priority order/staleness; real route components: 4 main tabs vs 4 round tabs                               |
+| `designTokens`                                                                      | CSS vars ⇄ TS tokens ⇄ Tailwind config in sync; WCAG AA contrast of text pairs                                  |
+| `auth`                                                                              | dev auth, chunked secure storage, config                                                                        |
+| `supabase`                                                                          | migrations on real Postgres (PGlite) and RLS behaviour per role                                                 |
 
 ## 10. Known limits after Milestone 1
 

@@ -98,6 +98,14 @@ export class ScoreRepository {
       throw new InvalidScoreError(validation.issues[0]?.message ?? 'Invalid score');
 
     await assertOpen(tx, input.roundId);
+    const belongs = await tx.get(
+      `SELECT p.id FROM round_players p
+       JOIN rounds r ON r.id = p.round_id
+       JOIN holes h ON h.course_id = r.course_id
+       WHERE p.id = ? AND r.id = ? AND h.id = ?`,
+      [input.roundPlayerId, input.roundId, input.holeId],
+    );
+    if (!belongs) throw new InvalidScoreError('This player or hole is not in the round.');
     const existing = await tx.get<ScoreRow>(
       'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
       [input.roundPlayerId, input.holeId],
