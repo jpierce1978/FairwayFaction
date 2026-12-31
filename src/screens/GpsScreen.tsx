@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { HoleStep } from '@/components/round/HoleStep';
 import { Button, Card, Screen, StatusPill, Text } from '@/components/ui';
@@ -299,6 +299,17 @@ function LocationStatus({
         </Card>
       );
     case 'denied':
+      // A web page cannot open the phone's settings, and one inside another page may never be allowed.
+      if (Platform.OS === 'web') {
+        return (
+          <Card className="gap-2">
+            <Text variant="heading">This browser is not sharing your location</Text>
+            <Text>
+              Distances may only work in the app itself. You can keep scoring here without them.
+            </Text>
+          </Card>
+        );
+      }
       return (
         <Card className="gap-3">
           <Text variant="heading">Location is not allowed</Text>

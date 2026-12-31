@@ -151,7 +151,8 @@ export async function loadGameInstances(
   db: SqlExecutor,
   roundId: RoundId,
 ): Promise<GameInstance[]> {
-  const rows = await db.all<Row>('SELECT * FROM game_instances WHERE round_id = ? ORDER BY id', [
+  // The order they were chosen in. Ids are random, so sorting by them would shuffle the games.
+  const rows = await db.all<Row>('SELECT * FROM game_instances WHERE round_id = ? ORDER BY rowid', [
     roundId,
   ]);
   return rows.map((r) => ({

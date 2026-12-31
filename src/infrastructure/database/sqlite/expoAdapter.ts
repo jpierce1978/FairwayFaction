@@ -30,15 +30,29 @@ export const DATABASE_NAME = 'fairwayfaction.db';
 export async function openExpoDatabase(name: string = DATABASE_NAME): Promise<SqlDatabase> {
   const db = await SQLite.openDatabaseAsync(name);
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  const direct = wrap(db);
+
+  // Each transaction gets its own connection, and SQLite refuses a second writer at once with
+  // "database is locked" instead of waiting. So writes take turns here. Reads never wait.
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(write: () => Promise<T>): Promise<T> => {
+    const next = last.then(write);
+    last = next.catch(() => undefined);
+    return next;
+  };
   return {
-    ...wrap(db),
-    async transaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
-      let result!: T;
-      await db.withExclusiveTransactionAsync(async (txn) => {
-        result = await fn(wrap(txn));
-      });
-      return result;
-    },
+    ...direct,
+    run: (sql, params) => inTurn(() => direct.run(sql, params)),
+    exec: (sql) => inTurn(() => direct.exec(sql)),
+    /** Inside `fn`, write with `tx` only: the database itself is waiting for `fn` to finish. */
+    transaction: <T>(fn: (tx: SqlExecutor) => Promise<T>) =>
+      inTurn(async () => {
+        let result!: T;
+        await db.withExclusiveTransactionAsync(async (txn) => {
+          result = await fn(wrap(txn));
+        });
+        return result;
+      }),
     close: () => db.closeAsync(),
   };
 }

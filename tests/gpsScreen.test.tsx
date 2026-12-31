@@ -5,7 +5,7 @@ import GpsRoute from '@/app/round/[roundId]/gps';
 import ScoreRoute from '@/app/round/[roundId]/score';
 import { distanceBetween, type GpsPoint, type LocationFix } from '@/domains/courses/gps';
 import { MAPPED_COURSES } from '@/domains/courses/mappedGreens';
-import { createDevelopmentRegistry } from '@/games';
+import { createProductionRegistry } from '@/games';
 import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
 import { CoursePointRepository } from '@/infrastructure/database/sqlite/repositories/coursePointRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
@@ -77,7 +77,7 @@ describe('GPS tab', () => {
       coursePoints: new CoursePointRepository(db, sequentialIds('cp')),
       scores: new ScoreRepository(db, queue, DEVICE, sequentialIds('s')),
       awards: new AwardRepository(db, queue, DEVICE, sequentialIds('a')),
-      registry: createDevelopmentRegistry(),
+      registry: createProductionRegistry(),
     };
   });
 

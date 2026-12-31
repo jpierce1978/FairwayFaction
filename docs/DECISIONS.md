@@ -43,7 +43,7 @@ would hide invalid input. `calculate` returns a human-readable `summary` in addi
 displays module-generated text instead of computing anything (SCREEN_CONTRACTS §12). `TResult` is constrained to a
 `GameResultDraft`; the engine stamps `gameInstanceId`.
 
-**D-09 · The production game registry is empty; the sample module is registered only by `createDevelopmentRegistry()`.**
+**D-09 · The production game registry is empty; the sample module is registered only by `createDevelopmentRegistry()`.** _(The sample is now a test helper, D-75.)_
 Milestone brief: prove the architecture, ship no real games. `__DEV__` selects the registry in `services.ts`.
 Round start validation treats an unknown game key as invalid, which is also the behaviour when an old app opens a newer round.
 
@@ -140,12 +140,12 @@ Next wraps from the last hole to the first, and reopening resumes after the last
 This is a screen rule, not a server one (D-12). Correcting a completed round belongs with Round Check.
 
 **D-29 · The sync service is not triggered after a score.**
-There is no transport yet, and each attempt counts as a failure, so five would mark a score's mutation `FAILED` (it stays on the
-phone but would not retry by itself). The screen says "Saved on this phone" and never claims a score is synced.
+There is no transport yet, so there is nothing to send it to. The screen says "Saved on this phone" and never claims a score is synced.
 
 **D-30 · Home's simulated round is a real local round in development builds.**
 `src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It is for trying score entry without
 setting anything up. It is unreachable in production builds, and its course, guests and round never appear in Start Round or Play.
+_Replaced by D-75: the app no longer creates it._
 
 ## Start Round
 
@@ -315,6 +315,55 @@ a second person in the statistics (D-49).
 `expo-speech` uses the phone's own voice, is free, and is part of Expo Go. "Read It to Me" closes the keyboard first, because dictation would
 otherwise type Bogey's own words. Reading stops when the words change. It never saves: Save is still a tap. If the phone has no voice or is
 in silent mode, the preview on screen is unaffected.
+
+## Simulated rounds
+
+**D-110 · A change that could not be sent waits forever; only a rejected one stops.**
+Before, five failed attempts marked a change `FAILED`, and simulated rounds with weak signal left scores stranded on the phone. No answer
+says nothing about the change itself, so it stays `PENDING`. An entity's changes go out one at a time in order, so a resent older score
+cannot replace a newer one. A change that was being sent when the app closed counts as possibly delivered, so clearing that score still
+queues a `DELETE`.
+
+**D-111 · Simulated rounds are checked by a second scorekeeper.**
+`tests/helpers/handScorer.ts` scores paper cards from the written rules and never imports from `src`, so the app is not checked against
+itself. Every random round has a seed, shown when it fails, that plays it again exactly.
+
+**D-112 · The browser build's backup is split into parts once it outgrows one document.**
+The hosting page refuses a document over 256 KiB, and the backup holds every round on the phone: one finished round takes about 72 KB for
+four golfers and 234 KB for sixteen. Up to 200,000 characters it stays one document. Beyond that the parts are saved first, under new names,
+and the main document names them last, so a save cut short leaves the previous copy whole. Replaced parts are deleted two minutes later,
+in case a save that timed out still lands and names them.
+
+## Live standings and test builds
+
+**D-75 · The app creates no sample round and contains no sample game.**
+The first iPhone test of the Games tab opened Home's simulated round, which looked like real play but was scored by a placeholder with no
+leaderboard. Home's development card is gone and the sample game lives in `tests/helpers`. A phone that already has the practice round keeps
+it and every score in it: Play lists it apart from real rounds, it is labelled as practice, and it is scored as Stroke Play when opened.
+
+**D-76 · Every game reports a leaderboard for each competition, with everyone in it.**
+`GameSummary.boards` replaced free-text lines, so a game played as front and back, as two balls, or by several groups lists everybody
+in each part. A shared place shows as "T1". The detail under a name says what the score is made of: points by kind, gross strokes, or the
+team's players. Games and Results draw the same boards.
+
+**D-77 · Putting is ranked by putts per hole.**
+It appears under the games once any putts are entered, only for golfers who have some (D-66). Totals over different numbers of holes do not
+compare, so the average decides the order and the number of holes is shown.
+
+**D-78 · Settings shows the version, branch and commit.**
+`app.config.js` reads them from git when the development server starts, and Me shows the version and commit too. Without git they say
+"unknown" and the app still starts.
+
+## Browser build for a phone
+
+**D-100 · A private browser build backs up to the page that hosts it.**
+A phone can open it without a computer running, which Expo Go cannot do. `browserAdapter.ts` runs SQLite in memory and stores the whole file in
+IndexedDB before a change counts as saved. Safari deletes what an embedded page stored once the browser quits, so `backedUpStore.ts` also copies
+every change to storage that only the signed-in viewer can read. Opening takes the newer copy, and never starts empty while the backup can't be
+checked. A copy changed in another window is never overwritten. It is for testing: opening the page needs a signal, an open page does not.
+Phones with the installed app keep using expo-sqlite.
+
+## GPS
 
 **D-90 · GPS never holds up scoring, and runs only while its tab is open.**
 The phone's permission question appears only after "Turn On GPS". Listening stops on leaving the tab or the app, to save the battery over a

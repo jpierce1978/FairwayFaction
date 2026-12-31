@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useNetworkState } from 'expo-network';
-import { ensurePracticeRound, isPracticeRound } from '@/dev/practiceRound';
+import { updatePracticeRound, isPracticeRound } from '@/dev/practiceRound';
 import type { GameInstance } from '@/domains/games/types';
 import { awardsNeeded, buildGameStatus, type GameStatusLine } from '@/domains/games/status';
 import { canFinishRound } from '@/domains/rounds/finish';
@@ -27,6 +27,7 @@ import {
   loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
+import { ParLockedError } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import {
   ChangedSinceError,
   saveRoundChanges,
@@ -87,6 +88,9 @@ export interface ScoreEntryReady {
   saveCommand(plan: ScorePlan): Promise<CommandOutcome>;
   undo(): void;
   goToHole(holeId: HoleId): void;
+  /** The organizer corrects the par of the hole on screen. */
+  canSetPar: boolean;
+  setPar(par: number): void;
   selectGroup(key: string): void;
   /** Everyone has every score, and this person may finish the round. */
   readyToFinish: boolean;
@@ -118,7 +122,7 @@ const puttsUndone = (previous: ScoreEvent | null, { name, hole }: Where) =>
  * here waits for the network.
  */
 export function useScoreEntry(roundId: RoundId): ScoreEntryState {
-  const { db, scores, awards, registry } = useServices();
+  const { db, courses, scores, awards, registry } = useServices();
   const { session } = useAuth();
   const network = useNetworkState();
   const userId = session?.user.id ?? null;
@@ -156,7 +160,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     if (!userId) return;
     inOrder(async () => {
       try {
-        if (isPracticeRound(roundId)) await ensurePracticeRound(db, userId);
+        if (isPracticeRound(roundId)) await updatePracticeRound(db, userId);
         const context = await loadRoundContext(db, roundId);
         if (!context) {
           setLoad('notFound');
@@ -336,6 +340,36 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       });
     },
     [holeId, inOrder, roundId, scores, userId, write],
+  );
+
+  const setPar = useCallback(
+    (par: number) => {
+      if (!holeId) return;
+      inOrder(async () => {
+        const { context } = roundRef.current!;
+        const hole = context.holes.find((h) => h.id === holeId);
+        if (!hole || hole.par === par) return;
+        try {
+          await courses.setPar(holeId, par);
+          commitRound({
+            ...roundRef.current!,
+            context: {
+              ...context,
+              holes: context.holes.map((h) => (h.id === holeId ? { ...h, par } : h)),
+            },
+          });
+          setSaveError(null);
+          confirmHaptic();
+        } catch (e) {
+          setSaveError(
+            e instanceof ParLockedError
+              ? "A finished round used this course, so its pars can't change. Your scores are safe."
+              : "The par wasn't changed. Your scores are safe on this phone. Please try again.",
+          );
+        }
+      });
+    },
+    [commitRound, courses, holeId, inOrder],
   );
 
   const trackPutts = useCallback(
@@ -527,16 +561,15 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       });
     if (!group || !entry) return null;
     const { context, scorer } = round;
+    const isOrganizer = canFinishRound(context.round, scorer.userId, scorer.factionRole);
+    const canSetPar =
+      isOrganizer && isRoundOpenForScoring(context.round) && !isPracticeRound(context.round.id);
     const everyGroupDone = groups.every(
       (g) => buildScoreEntry(context, scorer, g, holeId)?.roundComplete,
     );
-    const readyToFinish =
-      everyGroupDone &&
-      isRoundOpenForScoring(context.round) &&
-      !isPracticeRound(context.round.id) &&
-      canFinishRound(context.round, scorer.userId, scorer.factionRole);
+    const readyToFinish = everyGroupDone && canSetPar;
     const isPlaying = context.players.some((p) => p.userId === scorer.userId);
-    return { groups, groupKey: group.key, entry, readyToFinish, isPlaying };
+    return { groups, groupKey: group.key, entry, readyToFinish, canSetPar, isPlaying };
   }, [groupKey, holeId, puttTracking, registry, round]);
 
   const games = useMemo(
@@ -566,6 +599,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     saveCommand,
     undo,
     goToHole: selectHole,
+    setPar,
     selectGroup,
     openPlayerHole,
   };

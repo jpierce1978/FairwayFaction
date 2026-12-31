@@ -1,49 +1,16 @@
 import type { HomeData } from '@/domains/rounds/home';
-import { asId, type FactionId, type RoundId, type ScheduledRoundId } from '@/types/ids';
+import { asId, type FactionId } from '@/types/ids';
 
-/**
- * DEVELOPMENT DATA ONLY. Shaped after the UX_SPEC Home example. Replaced by
- * repository-backed data when the Faction/Scheduling/Round features ship.
- */
-export const MOCK_ACTIVE_ROUND_ID = asId<'RoundId'>(
-  '00000000-0000-4000-8000-0000000000a1',
-) as RoundId;
-
-export function createMockHomeData(now: Date = new Date(), withActiveRound = false): HomeData {
-  const today1pm = new Date(now);
-  today1pm.setHours(13, 0, 0, 0);
-  return {
-    currentUser: { displayName: 'JP' },
-    activeRound: withActiveRound
-      ? {
-          roundId: MOCK_ACTIVE_ROUND_ID,
-          factionName: 'Saturday Golf',
-          courseName: 'Surrey Hills',
-          currentHole: 7,
-        }
-      : null,
-    nextRound: {
-      scheduledRoundId: asId<'ScheduledRoundId'>(
-        '00000000-0000-4000-8000-0000000000b1',
-      ) as ScheduledRoundId,
-      factionName: 'Saturday Golf',
-      scheduledAt: today1pm.toISOString(),
-      courseName: 'Surrey Hills',
-      playerCount: 13,
-    },
-    factions: [
-      {
-        id: asId<'FactionId'>('00000000-0000-4000-8000-0000000000c1') as FactionId,
-        name: 'Saturday Golf',
-        subtitle: '13 going',
-      },
-      {
-        id: asId<'FactionId'>('00000000-0000-4000-8000-0000000000c2') as FactionId,
-        name: 'Family Scramble',
-        subtitle: 'Next round Oct 18',
-      },
-    ],
-    recentRounds: [],
-    lastUpdated: now.toISOString(),
-  };
-}
+/** DEVELOPMENT DATA ONLY. Shown on Home until saved groups exist (issue #22). */
+export const MOCK_GROUPS: HomeData['factions'] = [
+  {
+    id: asId<'FactionId'>('00000000-0000-4000-8000-0000000000c1') as FactionId,
+    name: 'Saturday Golf',
+    subtitle: '13 going',
+  },
+  {
+    id: asId<'FactionId'>('00000000-0000-4000-8000-0000000000c2') as FactionId,
+    name: 'Family Scramble',
+    subtitle: 'Next round Oct 18',
+  },
+];

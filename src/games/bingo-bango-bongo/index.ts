@@ -13,6 +13,7 @@ import {
   POINTS,
   scoreCompetition,
   SEGMENTS,
+  segmentHoles,
   type CompetitionConfig,
   type CompetitionState,
   type Entrant,
@@ -121,6 +122,27 @@ function score(context: RoundContext, config: BingoBangoBongoConfig): BingoBango
   return { competitions };
 }
 
+/** "Bingo 3 • Bango 1 • Bongo 2", so the points can be checked against the card. */
+function pointsBreakdown(
+  context: RoundContext,
+  config: BingoBangoBongoConfig,
+  { segment }: CompetitionState,
+  playerId: string,
+): string {
+  const holes = segmentHoles(context, segment);
+  // Only this player's own group can have given them a point.
+  const won = holes.map((h) =>
+    context.awards.filter((a) => a.holeId === h.id && a.roundPlayerId === playerId),
+  );
+  const parts = BINGO_BANGO_BONGO_AWARDS.map(
+    ({ kind, name }) => `${name} ${won.flat().filter((a) => a.kind === kind).length}`,
+  );
+  const sweeps = won.filter((awards) => awards.length === AWARD_KINDS.length).length;
+  if (config.sweepDoubles && sweeps > 0)
+    parts.push(`${sweeps} ${sweeps === 1 ? 'hole' : 'holes'} doubled`);
+  return parts.join(' • ');
+}
+
 function missingAwards(context: RoundContext, config: BingoBangoBongoConfig): CompletionIssue[] {
   const holes = holesInPlay(context, config.segments);
   return playingGroups(context).flatMap((group): CompletionIssue[] => {
@@ -197,7 +219,9 @@ export const bingoBangoBongoModule: GameModule<BingoBangoBongoConfig, BingoBango
           entrantIds: entrantsOf.get(String(result.metadata.competitionId)) ?? [],
         },
       })),
-      summary: competitionSummary(state.competitions, POINTS),
+      summary: competitionSummary(state.competitions, POINTS, (c, playerId) =>
+        pointsBreakdown(context, config, c, playerId),
+      ),
     };
   },
 
