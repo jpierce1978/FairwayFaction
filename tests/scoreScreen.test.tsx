@@ -37,8 +37,8 @@ function useDatabase(db: SqlDatabase, ids = 's') {
 }
 
 async function open(url = `/round/${ROUND}/score`) {
-  const nav = renderRouter(routes, { initialUrl: url });
-  return { nav, view: await nav };
+  const view = await renderRouter(routes, { initialUrl: url });
+  return { nav: view, view };
 }
 
 type View_ = Awaited<ReturnType<typeof open>>['view'];

@@ -2,6 +2,8 @@ import { Tabs } from 'expo-router';
 import { tabIcon } from '@/components/ui/tabIcon';
 import { useThemeColors } from '@/hooks/useThemeColors';
 
+export const unstable_settings = { anchor: 'score' };
+
 /**
  * Active-round navigation (UX_SPEC §4). While a round is open, the normal
  * Home/Play/Groups/Me tabs are replaced by Score/Games/GPS/Round; nothing in the
@@ -11,7 +13,6 @@ export default function ActiveRoundLayout() {
   const colors = useThemeColors();
   return (
     <Tabs
-      initialRouteName="score"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,

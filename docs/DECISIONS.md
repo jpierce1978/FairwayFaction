@@ -98,9 +98,21 @@ CSS variables (`global.css`, light/dark via `prefers-color-scheme`), TS tokens (
 **D-21 · No git repository was initialized.**
 The workspace was not a repo and Milestone 1 did not request one. `.gitignore` is in place; run `git init` when ready.
 
+## Milestone 2A
+
+**D-22 · Game guides are content, separate from game modules; Four-Ball and Team Best Ball are separate guides.**
+`src/games/catalog` holds offline rules text only, and a guide never implies that a scoring module exists. Official Four-Ball
+(Rule 23: two partners, one score counts) has its own `four-ball` guide. The configurable best-N house format keeps the
+`best-ball` id and is titled "Team Best Ball / Two Low Balls".
+
+**D-60 · Expo SDK 58 / React Native 0.88 / React 19.3 (updates the versions in D-01).**
+The App Store's Expo Go runs only the current SDK, so staying on 57 blocked free testing on an iPhone. Versions come from Expo's
+SDK 58 list. `@react-native/jest-preset` is now a direct dev dependency because `jest-expo` 58 requires it as a peer. Expect the
+same step for each new SDK while testing relies on Expo Go; SDK 59 is due in early January 2027.
+
 ## Live Score
 
-D-22 to D-24 are used by the Games Library and scoring engine branches.
+D-23 and D-24 are used by the scoring engine branch.
 
 **D-25 · A score is shown as entered only after SQLite commits it, and changes save strictly in tap order.**
 No optimistic UI: the local write is fast, and a golfer must never see a score that was not saved. A failed save says which score,

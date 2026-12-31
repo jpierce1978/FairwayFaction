@@ -23,6 +23,8 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="games/index" options={{ headerShown: false }} />
+        <Stack.Screen name="games/[gameId]" options={{ headerShown: false }} />
         <Stack.Screen name="round/[roundId]" options={{ gestureEnabled: false }} />
         <Stack.Screen name="faction/[factionId]" options={{ headerShown: true, title: 'Group' }} />
         <Stack.Screen
