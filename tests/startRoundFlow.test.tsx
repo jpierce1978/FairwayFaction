@@ -176,7 +176,7 @@ describe('Start Round', () => {
     await addCourse();
     const first = await open('/start-round');
     await press(first.view, 'button', /^Course/);
-    await press(first.view, 'radio', /^Surrey Hills/);
+    await press(first.view, 'radio', /^Surrey Hills, 9 holes/);
     await press(first.view, 'button', 'Start Round');
     await first.view.findByText('Hole 1');
     await first.view.unmount();
@@ -205,7 +205,7 @@ describe('Start Round', () => {
     await addCourse();
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course/);
-    await press(view, 'radio', /^Surrey Hills/);
+    await press(view, 'radio', /^Surrey Hills, 9 holes/);
     await db.exec('ALTER TABLE round_players RENAME TO broken');
     await press(view, 'button', 'Start Round');
     expect(await view.findByText(/The round didn't start, and nothing was saved/)).toBeTruthy();
@@ -233,7 +233,7 @@ describe('Start Round', () => {
     await addCourse();
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course/);
-    await press(view, 'radio', /^Surrey Hills/);
+    await press(view, 'radio', /^Surrey Hills, 9 holes/);
     await press(view, 'button', /^Players/);
     for (const name of ['Paul', 'Leah', 'Enrique', 'Bob']) {
       await fireEvent.changeText(view.getByLabelText('Add guests'), name);
@@ -295,6 +295,30 @@ describe('Start Round', () => {
     await expect(courses.setPar(saved!.holes[0]!.id, 3)).rejects.toThrow('finished round');
   });
 
+  it('fills in Moore and Surrey Hills, once each, with their published pars', async () => {
+    const pick = async (name: string, detail: string) => {
+      const { view } = await open('/start-round');
+      await press(view, 'button', /^Course/);
+      await press(view, 'radio', new RegExp(`^${name}`));
+      expect(await view.findByText(detail)).toBeTruthy();
+      await view.unmount();
+    };
+    await pick('Moore Golf & Athletic Club', '18 holes • Par 72');
+    await pick('Surrey Hills', '18 holes • Par 71');
+    const saved = await courses.list();
+    expect(
+      saved.map(({ course, holes }) => [course.name, holes.map((h) => h.par).join('')]),
+    ).toEqual([
+      ['Moore Golf & Athletic Club', '534344454543434544'],
+      ['Surrey Hills', '435453444444344345'],
+    ]);
+
+    // Both are saved now, so picking one again uses the same course.
+    const { view } = await open('/start-round/course');
+    expect(await view.findAllByRole('radio')).toHaveLength(2);
+    expect(view.queryByText('READY-MADE COURSES')).toBeNull();
+  });
+
   it('adds none of the names when one of them is already playing', async () => {
     const { view } = await open('/start-round/players');
     await fireEvent.changeText(await view.findByLabelText('Add guests'), 'Paul, jp');
@@ -308,7 +332,7 @@ describe('Start Round', () => {
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course: Choose a course/);
     expect(await view.findByText('Quick Round')).toBeTruthy();
-    expect(view.queryByRole('radio')).toBeNull();
+    expect(view.getAllByRole('radio')).toHaveLength(2); // only the ready-made courses
     await view.unmount();
     const play = await open('/play');
     expect(await play.view.findByText('Practice Round')).toBeTruthy(); // kept, but set apart

@@ -2,7 +2,13 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button, Card, Screen, SelectRow, Text, TextField } from '@/components/ui';
-import { describeCourse, quickRoundName, validateNewCourse } from '@/domains/courses/setup';
+import { COURSE_CATALOG, describeSource, type CatalogCourse } from '@/domains/courses/catalog';
+import {
+  describeCourse,
+  quickRoundName,
+  totalPar,
+  validateNewCourse,
+} from '@/domains/courses/setup';
 import type { StartRoundReady } from '@/providers/StartRoundProvider';
 import { StartRoundGate } from './StartRoundGate';
 
@@ -13,6 +19,28 @@ export function ChooseCourseScreen() {
 function ChooseCourse({ state }: { state: StartRoundReady }) {
   const router = useRouter();
   const { courses, setup, change } = state;
+  const [failed, setFailed] = useState(false);
+  const busy = useRef(false);
+  const readyMade = COURSE_CATALOG.filter(
+    (entry) =>
+      !courses.some(
+        ({ course }) =>
+          course.numberOfHoles === entry.pars.length &&
+          course.name.trim().toLowerCase() === entry.name.toLowerCase(),
+      ),
+  );
+  const pickReadyMade = async ({ name, pars }: CatalogCourse) => {
+    if (busy.current) return;
+    busy.current = true;
+    setFailed(false);
+    try {
+      await state.addCourse({ name, pars, numberOfHoles: pars.length === 9 ? 9 : 18 });
+      router.dismissTo('/start-round');
+    } catch {
+      setFailed(true);
+      busy.current = false;
+    }
+  };
   return (
     <Screen topInset={false}>
       <QuickRound state={state} />
@@ -34,6 +62,28 @@ function ChooseCourse({ state }: { state: StartRoundReady }) {
               }}
             />
           ))}
+        </View>
+      ) : null}
+      {readyMade.length > 0 ? (
+        <View className="gap-2" accessibilityRole="radiogroup">
+          <Text variant="label" tone="muted" accessibilityRole="header">
+            READY-MADE COURSES
+          </Text>
+          {readyMade.map((entry) => (
+            <SelectRow
+              key={entry.key}
+              choose="one"
+              title={entry.name}
+              detail={`${entry.pars.length} holes • Par ${totalPar(entry.pars)}. ${describeSource(entry.key)}`}
+              selected={false}
+              onPress={() => void pickReadyMade(entry)}
+            />
+          ))}
+          {failed ? (
+            <Text tone="danger" accessibilityRole="alert">
+              {"That course wasn't saved. Please try again."}
+            </Text>
+          ) : null}
         </View>
       ) : null}
       <Button
