@@ -372,8 +372,24 @@ sharing them needs its own decision. Marking needs a good position (D-91).
 **D-94 · Distances are straight lines on flat ground.**
 No slope, wind or pin position. A point more than 3 km away shows no number, since the golfer is not at the course.
 
-**D-95 · Not done: hole map, distance to any spot, shot tracking.**
+**D-95 · Not done: hole map, distance to any spot.** Shot tracking came later (D-96).
 There are no tee, fairway or hazard outlines yet, so nothing is drawn. Bunkers and water have a distance once marked.
+
+**D-96 · A shot is two taps, on the GPS tab only.**
+Track Shot before hitting, then the club at the ball, which saves it. The club is never asked for up front. The Score tab has nothing about
+shots, and a shot never changes a score or stroke count. Only the golfer's own shots are tracked, and never in a practice round.
+
+**D-97 · A shot's distance is where the ball ended up, in a straight line, or is not shown.**
+It is not carry. Both ends need a good position (D-91) and the ball must be clear of the position error, or no club can be picked.
+Saving uses the calculations from PR #13 unchanged.
+
+**D-98 · Shots stay on the phone.**
+Like marked points (D-93), they are never queued for sync. The shot in play is saved at once, so closing the app loses nothing; one golfer has
+one shot in play per round, and it stays on the hole where it began. Undo after saving puts the shot back in play.
+
+**D-99 · A typical distance is the median of at least five shots.**
+Under five, My Bag shows the count and range only. A mishit or penalty can be left out and still stays in the history. The bag starts as a common
+set of 13 clubs with no putter; taking a club out keeps its shots.
 
 ## Simulated rounds
 

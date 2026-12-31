@@ -3,15 +3,16 @@ import { act, fireEvent, renderRouter, waitFor } from 'expo-router/testing-libra
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import GpsRoute from '@/app/round/[roundId]/gps';
 import ScoreRoute from '@/app/round/[roundId]/score';
-import { distanceBetween, type GpsPoint, type LocationFix } from '@/domains/courses/gps';
+import { distanceBetween } from '@/domains/courses/gps';
 import { MAPPED_COURSES } from '@/domains/courses/mappedGreens';
 import { createProductionRegistry } from '@/games';
 import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
 import { CoursePointRepository } from '@/infrastructure/database/sqlite/repositories/coursePointRepository';
+import { ShotRepository } from '@/infrastructure/database/sqlite/repositories/shotRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
-import type { LocationAccess } from '@/infrastructure/location/locationService';
 import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
+import { FakePhone } from './helpers/fakePhone';
 import { DEVICE, ROUND, migratedDb, seedRound, sequentialIds } from './helpers/fixtures';
 
 let mockServices: unknown;
@@ -31,35 +32,6 @@ const routes = {
   'round/[roundId]/round': Stub,
 };
 
-/** A phone whose position the test moves by hand. */
-class FakePhone {
-  switchedOn = true;
-  granted: LocationAccess = { status: 'granted', precise: true };
-  answer: LocationAccess = this.granted;
-  asked = 0;
-  listeners = new Set<{ onFix: (fix: LocationFix) => void; onError: () => void }>();
-  isSwitchedOn = async () => this.switchedOn;
-  access = async () => this.granted;
-  requestAccess = async () => {
-    this.asked += 1;
-    this.granted = this.answer;
-    return this.answer;
-  };
-  watch = async (onFix: (fix: LocationFix) => void, onError: () => void) => {
-    const listener = { onFix, onError };
-    this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
-  };
-  async standAt(point: GpsPoint, horizontalAccuracyMeters: number | null = 4, ageMs = 0) {
-    await waitFor(() => expect(this.listeners.size).toBe(1));
-    await act(async () =>
-      this.listeners.forEach((l) =>
-        l.onFix({ point, horizontalAccuracyMeters, measuredAtMs: Date.now() - ageMs }),
-      ),
-    );
-  }
-}
-
 const moore = MAPPED_COURSES.find((c) => c.key === 'moore')!;
 const TEE = { latitude: 35.3155, longitude: -97.5075 };
 
@@ -75,6 +47,7 @@ describe('GPS tab', () => {
       db,
       location: phone,
       coursePoints: new CoursePointRepository(db, sequentialIds('cp')),
+      shots: new ShotRepository(db, sequentialIds('shot')),
       scores: new ScoreRepository(db, queue, DEVICE, sequentialIds('s')),
       awards: new AwardRepository(db, queue, DEVICE, sequentialIds('a')),
       registry: createProductionRegistry(),

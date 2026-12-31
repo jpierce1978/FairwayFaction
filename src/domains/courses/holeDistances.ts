@@ -48,12 +48,16 @@ export interface Signal {
   at: GpsPoint | null;
 }
 
+/** Dates a position from a slightly fast clock as now, so that it is not taken for an old one. */
+export function settleClock(fix: LocationFix, nowMs: number): LocationFix {
+  const ahead = fix.measuredAtMs - nowMs;
+  return ahead > 0 && ahead <= CLOCK_SKEW_MS ? { ...fix, measuredAtMs: nowMs } : fix;
+}
+
 export function readSignal(fix: LocationFix | null, nowMs: number): Signal {
   if (!fix) return { quality: 'waiting', within: null, at: null };
-  const ahead = fix.measuredAtMs - nowMs;
-  const measuredAtMs = ahead > 0 && ahead <= CLOCK_SKEW_MS ? nowMs : fix.measuredAtMs;
   const quality = classifyLocationFix(
-    { ...fix, measuredAtMs },
+    settleClock(fix, nowMs),
     nowMs,
     MAX_AGE_MS,
     MAX_ACCURACY_METERS,

@@ -46,6 +46,7 @@ describe('local SQLite migrations', () => {
       'score_events',
       'hole_awards',
       'course_points',
+      'shots',
       'game_presets',
       'game_instances',
       'game_results',

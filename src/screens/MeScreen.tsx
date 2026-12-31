@@ -36,6 +36,7 @@ export function MeScreen() {
       </Card>
 
       <Button label="Statistics" onPress={() => router.push('/statistics')} />
+      <Button label="My Bag" variant="secondary" onPress={() => router.push('/my-bag')} />
 
       <Card className="gap-1">
         <Text variant="label">Saved on this phone</Text>
