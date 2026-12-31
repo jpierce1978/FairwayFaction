@@ -1,8 +1,9 @@
 import type { SqlExecutor } from '../types';
 import { loadHoleAwards } from './awardRepository';
+import { toCourse, toHole, type CourseRow, type HoleRow } from './courseRepository';
 import { toScoreEvent } from './scoreRepository';
 import type { RoundContext } from '@/games/core/types';
-import type { Course, CourseTee, Hole, TeeHole } from '@/domains/courses/types';
+import type { CourseTee, TeeHole } from '@/domains/courses/types';
 import type { Round, RoundPlayer, RoundTeam, RoundTeamMember } from '@/domains/rounds/types';
 import type { GameInstance } from '@/domains/games/types';
 import type { FactionRole } from '@/domains/factions/types';
@@ -36,17 +37,17 @@ export async function loadRoundContext(
 ): Promise<RoundContext | null> {
   const roundRow = await db.get<Row>('SELECT * FROM rounds WHERE id = ?', [roundId]);
   if (!roundRow) return null;
-  const courseRow = await db.get<Row>('SELECT * FROM courses WHERE id = ?', [
+  const courseRow = await db.get<CourseRow>('SELECT * FROM courses WHERE id = ?', [
     s(roundRow.course_id),
   ]);
   if (!courseRow) return null;
 
   const [holes, tees, teeHoles, players, teams, members, scores, awards] = await Promise.all([
-    db.all<Row>('SELECT * FROM holes WHERE course_id = ? ORDER BY hole_number', [s(courseRow.id)]),
-    db.all<Row>('SELECT * FROM course_tees WHERE course_id = ?', [s(courseRow.id)]),
+    db.all<HoleRow>('SELECT * FROM holes WHERE course_id = ? ORDER BY hole_number', [courseRow.id]),
+    db.all<Row>('SELECT * FROM course_tees WHERE course_id = ?', [courseRow.id]),
     db.all<Row>(
       `SELECT th.* FROM tee_holes th JOIN course_tees t ON t.id = th.course_tee_id WHERE t.course_id = ?`,
-      [s(courseRow.id)],
+      [courseRow.id],
     ),
     db.all<Row>('SELECT * FROM round_players WHERE round_id = ? ORDER BY start_order, id', [
       roundId,
@@ -81,23 +82,12 @@ export async function loadRoundContext(
     cloudVersion: n(roundRow.cloud_version),
   };
 
-  const course: Course = {
-    id: round.courseId,
-    name: s(courseRow.name),
-    location: sn(courseRow.location),
-    timezone: s(courseRow.timezone),
-    numberOfHoles: n(courseRow.number_of_holes) as 9 | 18,
-  };
+  const course = toCourse(courseRow);
 
   return {
     round,
     course,
-    holes: holes.map((h): Hole => ({
-      id: asId<'HoleId'>(s(h.id)) as HoleId,
-      courseId: course.id,
-      holeNumber: n(h.hole_number),
-      par: n(h.par),
-    })),
+    holes: holes.map(toHole),
     tees: tees.map((t): CourseTee => ({
       id: asId<'CourseTeeId'>(s(t.id)) as CourseTeeId,
       courseId: course.id,

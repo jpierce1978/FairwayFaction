@@ -4,6 +4,7 @@ import {
   competitionSummary,
   DEFAULT_COMPETITION_CONFIG,
   isRecord,
+  parsNeededIssues,
   POINTS,
   unknownKeyIssues,
   type CompetitionConfig,
@@ -124,6 +125,7 @@ export const modifiedStablefordModule: GameModule<ModifiedStablefordConfig, Indi
 
   validateConfiguration: (context, config) =>
     fromIssues([
+      ...parsNeededIssues(context, 'Modified Stableford'),
       ...competitionConfigIssues(context, config, ['points']),
       ...(isRecord(config) ? pointTableIssues(config.points) : []),
     ]),

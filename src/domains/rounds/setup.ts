@@ -87,7 +87,9 @@ export function setupFromRound(
     return option ? [{ key: instance.gameDefinitionKey, optionId: option.id }] : [];
   });
   const holes = [...context.holes].sort((a, b) => a.holeNumber - b.holeNumber);
-  return { course: { course: context.course, holes }, players, games, teams: null, groups: null };
+  // An unnamed Quick Round could have been anywhere, so the next one asks where.
+  const course = context.course.isQuick ? null : { course: context.course, holes };
+  return { course, players, games, teams: null, groups: null };
 }
 
 export function isPlaying(setup: RoundSetup, key: string): boolean {
@@ -123,6 +125,15 @@ export function resolveGuest(
   }
   const existing = known.find((p) => sameName(p.name, name));
   return { ok: true, player: existing ?? guestPlayer(generateId(), name) };
+}
+
+/** Several names at once, as typed or dictated: "Paul, Leah and Sam". */
+export function splitNames(typed: string): string[] {
+  const names = typed
+    .split(/[,;\n]|\s(?:and|&)\s/i)
+    .map((name) => name.replace(/^\s*and\s+/i, '').trim())
+    .filter(Boolean);
+  return names.length > 0 ? names : [''];
 }
 
 export function toggleGame(setup: RoundSetup, game: PlayableGame): RoundSetup {

@@ -2,7 +2,7 @@ import type { GameAwards } from '@/domains/games/status';
 import { canScorePlayer, isRoundOpenForScoring, type Scorer } from '@/domains/scoring/access';
 import { findAward } from '@/domains/scoring/awards';
 import type { AwardChange, RoundChange, ScoreChange } from '@/domains/scoring/changes';
-import { scoreName, sortedHoles, type ScoringGroup } from '@/domains/scoring/entry';
+import { scoreNameOn, sortedHoles, type ScoringGroup } from '@/domains/scoring/entry';
 import { formatPutts } from '@/domains/scoring/putts';
 import type { ScoreEvent } from '@/domains/scoring/types';
 import { validateScoreInput } from '@/domains/scoring/validation';
@@ -92,6 +92,12 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
       problems.push(`Say ${name}'s score on hole ${hole.holeNumber} along with the putts.`);
       return;
     }
+    if (gross && 'toPar' in gross && hole.parIsGuess) {
+      problems.push(
+        `The par of hole ${hole.holeNumber} isn't set. Say the number of strokes instead.`,
+      );
+      return;
+    }
     const grossScore =
       gross === undefined
         ? was!.grossScore
@@ -107,7 +113,8 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
     const kept = was?.putts != null && was.putts < grossScore ? was.putts : null;
     const putts = entry.putts === undefined ? kept : entry.putts;
     const change: ScoreChange = { kind: 'score', key, was, next: { grossScore, putts } };
-    const detail = `${where}: ${grossScore} (${scoreName(grossScore, hole.par)})${putts === null ? '' : `, ${formatPutts(putts)}`}`;
+    const called = scoreNameOn(grossScore, hole);
+    const detail = `${where}: ${grossScore}${called ? ` (${called})` : ''}${putts === null ? '' : `, ${formatPutts(putts)}`}`;
     const same =
       was !== null &&
       was.syncStatus !== 'CONFLICT' &&

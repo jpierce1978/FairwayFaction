@@ -16,6 +16,7 @@ import { asId, type GuestProfileId, type RoundId, type UserId } from '@/types/id
 import { systemClock, type Clock } from '@/utils/clock';
 import type { IdGenerator } from '@/utils/ids';
 import type { SqlDatabase, SqlExecutor, SqlValue } from '../types';
+import { saveCourseIn } from './courseRepository';
 import { loadFactionRole, loadGameInstances, loadRoundContext } from './roundContextLoader';
 
 export interface RoundInProgress {
@@ -82,6 +83,13 @@ export class RoundRepository {
     const { context, guests, instances } = newRound;
     const { round } = context;
     await this.db.transaction(async (tx) => {
+      // A Quick Round or ready-made course is saved with its first round.
+      await saveCourseIn(
+        tx,
+        this.queue,
+        { course: context.course, holes: context.holes },
+        round.createdBy,
+      );
       for (const guest of guests) {
         // Regular guests are already saved from an earlier round.
         const { changes } = await tx.run(
