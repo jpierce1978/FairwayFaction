@@ -97,3 +97,10 @@ CSS variables (`global.css`, light/dark via `prefers-color-scheme`), TS tokens (
 
 **D-21 · No git repository was initialized.**
 The workspace was not a repo and Milestone 1 did not request one. `.gitignore` is in place; run `git init` when ready.
+
+## Milestone 2A
+
+**D-22 · Game guides are content, separate from game modules; Four-Ball and Team Best Ball are separate guides.**
+`src/games/catalog` holds offline rules text only, and a guide never implies that a scoring module exists. Official Four-Ball
+(Rule 23: two partners, one score counts) has its own `four-ball` guide. The configurable best-N house format keeps the
+`best-ball` id and is titled "Team Best Ball / Two Low Balls".
