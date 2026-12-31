@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { HoleStep } from '@/components/round/HoleStep';
 import { Button, Card, Screen, StatusPill, Text } from '@/components/ui';
@@ -224,15 +224,18 @@ const spoken = (name: string, yards: number | null) =>
 
 /** The center is the number most golfers want, so it is by far the largest. */
 function GreenCard({ green }: { green: Record<(typeof GREEN_KINDS)[number], GreenDistance> }) {
+  // Three wide numbers overlap at full size on a narrow phone.
+  const narrow = useWindowDimensions().width < 390;
+  const [center, edge] = narrow ? [60, 32] : [76, 40];
   return (
     <Card className="gap-1">
       <Text variant="label" tone="muted" className="text-center">
         YARDS TO THE GREEN
       </Text>
       <View className="flex-row items-end justify-between">
-        <GreenNumber distance={green.FRONT} label="Front" size={40} />
-        <GreenNumber distance={green.CENTER} label="Center" size={76} />
-        <GreenNumber distance={green.BACK} label="Back" size={40} />
+        <GreenNumber distance={green.FRONT} label="Front" size={edge} />
+        <GreenNumber distance={green.CENTER} label="Center" size={center} />
+        <GreenNumber distance={green.BACK} label="Back" size={edge} />
       </View>
     </Card>
   );
