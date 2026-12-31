@@ -7,7 +7,7 @@ import { useRoundsInProgress } from './useRoundsInProgress';
 
 /**
  * The golfer, active round and recent rounds are real. Nothing can be scheduled yet, so there is
- * no next round. Groups are still made up; saved groups replace them here, not in the screen.
+ * no next round. Groups are still made up, in development builds only; saved groups replace them here, not in the screen.
  */
 export function useHomeData(): { viewModel: HomeViewModel } {
   const { profile } = useAuth();
@@ -28,7 +28,7 @@ export function useHomeData(): { viewModel: HomeViewModel } {
             }
           : null,
         nextRound: null,
-        factions: MOCK_GROUPS,
+        factions: __DEV__ ? MOCK_GROUPS : [],
         recentRounds,
         lastUpdated: new Date().toISOString(),
       }),

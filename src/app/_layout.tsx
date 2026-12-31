@@ -1,6 +1,7 @@
 import '../global.css';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { BackupNotice } from '@/components/BackupNotice';
 import { LoadingState } from '@/components/ui';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { AppProviders } from '@/providers/AppProviders';
@@ -70,6 +71,7 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style="auto" />
+      <BackupNotice />
       <RootNavigator />
     </AppProviders>
   );

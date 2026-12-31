@@ -347,3 +347,12 @@ compare, so the average decides the order and the number of holes is shown.
 **D-78 · Settings shows the version, branch and commit.**
 `app.config.js` reads them from git when the development server starts, and Me shows the version and commit too. Without git they say
 "unknown" and the app still starts.
+
+## Browser build for a phone
+
+**D-100 · A private browser build backs up to the page that hosts it.**
+A phone can open it without a computer running, which Expo Go cannot do. `browserAdapter.ts` runs SQLite in memory and stores the whole file in
+IndexedDB before a change counts as saved. Safari deletes what an embedded page stored once the browser quits, so `backedUpStore.ts` also copies
+every change to storage that only the signed-in viewer can read. Opening takes the newer copy, and never starts empty while the backup can't be
+checked. A copy changed in another window is never overwritten. It is for testing: opening the page needs a signal, an open page does not.
+Phones with the installed app keep using expo-sqlite.
