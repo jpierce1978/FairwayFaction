@@ -1,0 +1,266 @@
+import type { FactionRole } from '@/domains/factions/types';
+import type { GameInstance } from '@/domains/games/types';
+import { can, resolveCapabilities } from '@/domains/permissions';
+import { formatToPar } from '@/domains/scoring/entry';
+import { calculateGames, type GameInstanceOutcome } from '@/games/core/engine';
+import type { GameRegistry } from '@/games/core/registry';
+import type { RoundContext } from '@/games/core/types';
+import type { HoleId, RoundPlayerId, UserId } from '@/types/ids';
+import type { Round, RoundPlayer } from './types';
+
+/**
+ * Pure logic behind Finish Round (UX_SPEC §31-32, SCREEN_CONTRACTS §15-16). A round can be
+ * finished with open items, because golfers stop early and ties happen, but only after they
+ * have been shown. Nothing here ever fills in a score or picks a winner.
+ */
+
+export function canFinishRound(
+  round: Round,
+  userId: UserId,
+  factionRole: FactionRole | null,
+): boolean {
+  return can(
+    resolveCapabilities({ factionRole, isRoundCreator: round.createdBy === userId }),
+    'round.finish',
+  );
+}
+
+/** The hole to open so the golfer can put an item right. */
+export interface ScoreTarget {
+  roundPlayerId: RoundPlayerId;
+  holeId: HoleId;
+}
+
+export interface RoundCheckItem {
+  id: string;
+  /** DONE is fine, OPEN may be accepted as it is, BLOCKED must be fixed first. */
+  state: 'DONE' | 'OPEN' | 'BLOCKED';
+  message: string;
+  fix: ScoreTarget | null;
+}
+
+export interface RoundCheck {
+  items: RoundCheckItem[];
+  /** Nothing is open or blocked. */
+  clean: boolean;
+  blocked: boolean;
+}
+
+/** [1, 2, 3, 7] → "1–3, 7". */
+export function formatHoles(numbers: readonly number[]): string {
+  const runs: [number, number][] = [];
+  for (const n of [...numbers].sort((a, b) => a - b)) {
+    const run = runs.at(-1);
+    if (run && n === run[1] + 1) run[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs
+    .map(([from, to]) => (from === to ? `${from}` : `${from}${to === from + 1 ? ', ' : '–'}${to}`))
+    .join(', ');
+}
+
+const activePlayers = (context: RoundContext): RoundPlayer[] =>
+  context.players.filter((p) => p.status === 'ACTIVE').sort((a, b) => a.startOrder - b.startOrder);
+
+const holesInOrder = (context: RoundContext) =>
+  [...context.holes].sort((a, b) => a.holeNumber - b.holeNumber);
+
+function scoreItems(context: RoundContext): RoundCheckItem[] {
+  const holes = holesInOrder(context);
+  const players = activePlayers(context);
+  const items: RoundCheckItem[] = [];
+
+  for (const score of context.scores.filter((s) => s.syncStatus === 'CONFLICT')) {
+    const player = context.players.find((p) => p.id === score.roundPlayerId);
+    const hole = holes.find((h) => h.id === score.holeId);
+    if (!player || !hole) continue;
+    items.push({
+      id: `conflict:${score.id}`,
+      state: 'BLOCKED',
+      message: `${player.displayNameSnapshot}'s score on hole ${hole.holeNumber} was entered two different ways. Enter the right one.`,
+      fix: { roundPlayerId: player.id, holeId: hole.id },
+    });
+  }
+
+  if (!context.scores.some((s) => players.some((p) => p.id === s.roundPlayerId))) {
+    const [player] = players;
+    const [hole] = holes;
+    items.push({
+      id: 'scores',
+      state: 'BLOCKED',
+      message: 'No scores have been entered yet.',
+      fix: player && hole ? { roundPlayerId: player.id, holeId: hole.id } : null,
+    });
+    return items;
+  }
+
+  const missing = players.flatMap((player): RoundCheckItem[] => {
+    const open = holes.filter(
+      (h) => !context.scores.some((s) => s.roundPlayerId === player.id && s.holeId === h.id),
+    );
+    const [first] = open;
+    if (!first) return [];
+    const name = player.displayNameSnapshot;
+    return [
+      {
+        id: `missing:${player.id}`,
+        state: 'OPEN',
+        message:
+          open.length === holes.length
+            ? `${name} has no scores.`
+            : `${name} is missing ${open.length === 1 ? 'hole' : 'holes'} ${formatHoles(open.map((h) => h.holeNumber))}.`,
+        fix: { roundPlayerId: player.id, holeId: first.id },
+      },
+    ];
+  });
+  if (missing.length > 0) return [...items, ...missing];
+  return [...items, { id: 'scores', state: 'DONE', message: 'All scores entered', fix: null }];
+}
+
+/** One game's outcome, or null when it could not be calculated at all. One bad game never stops a round. */
+export function gameOutcome(
+  registry: GameRegistry,
+  context: RoundContext,
+  instance: GameInstance,
+): GameInstanceOutcome | null {
+  try {
+    return calculateGames(registry, context, [instance])[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const gameName = (registry: GameRegistry, { gameDefinitionKey: key, ...g }: GameInstance) =>
+  registry.has(key, g.gameDefinitionVersion)
+    ? registry.get(key, g.gameDefinitionVersion).name
+    : 'Game';
+
+/** Why some or all of a game has no winner, in plain words. Empty when everything is decided. */
+function undecided(outcome: GameInstanceOutcome | null): string[] {
+  if (outcome?.status === 'UNAVAILABLE') return ['Needs a newer version of the app. No result.'];
+  if (outcome?.status !== 'OK' || !outcome.completion)
+    return ["Couldn't be worked out. No result."];
+  if (outcome.completion.complete) return [];
+  const { issues } = outcome.completion;
+  const reasons = issues.some((i) => i.code === 'MISSING_SCORES')
+    ? ['Scores are missing, so not everything has a winner.']
+    : [];
+  for (const issue of issues) {
+    if (issue.code === 'MISSING_SCORES') continue;
+    // The competition is named by the module, e.g. "Front #2 requires a tiebreak."
+    reasons.push(
+      issue.code === 'TIE' ? `${issue.message} It counts as a tie, with no winner.` : issue.message,
+    );
+  }
+  return reasons;
+}
+
+export function buildRoundCheck(
+  registry: GameRegistry,
+  context: RoundContext,
+  instances: readonly GameInstance[],
+): RoundCheck {
+  const items = scoreItems(context);
+  // Before the first score every game is undecided, which says nothing new.
+  if (!items.some((i) => i.id === 'scores' && i.state === 'BLOCKED')) {
+    for (const instance of instances) {
+      const name = gameName(registry, instance);
+      const reasons = undecided(gameOutcome(registry, context, instance));
+      if (reasons.length === 0) {
+        items.push({ id: instance.id, state: 'DONE', message: `${name} complete`, fix: null });
+      }
+      reasons.forEach((reason, i) =>
+        items.push({
+          id: `${instance.id}:${i}`,
+          state: 'OPEN',
+          message: `${name}: ${reason}`,
+          fix: null,
+        }),
+      );
+    }
+  }
+  return {
+    items,
+    clean: items.every((i) => i.state === 'DONE'),
+    blocked: items.some((i) => i.state === 'BLOCKED'),
+  };
+}
+
+/** What the golfer was shown, so finishing can refuse if anything open is new since then. */
+export const openMessages = (check: RoundCheck): string[] =>
+  check.items.filter((i) => i.state !== 'DONE').map((i) => i.message);
+
+export interface PlayerResult {
+  id: RoundPlayerId;
+  name: string;
+  /** "82 (+10)", or "No scores". */
+  score: string;
+  /** "12 of 18 holes" when the card is not full. */
+  note: string | null;
+}
+
+export interface GameResultView {
+  id: string;
+  name: string;
+  headline: string;
+  lines: string[];
+  notes: string[];
+}
+
+export interface RoundResults {
+  courseName: string;
+  playedAt: string | null;
+  players: PlayerResult[];
+  teams: string[];
+  games: GameResultView[];
+}
+
+/** Finished cards first, lowest first. Part rounds follow, in start order, because totals over different holes don't compare. */
+function playerResults(context: RoundContext): PlayerResult[] {
+  const pars = new Map(context.holes.map((h) => [h.id, h.par] as const));
+  const holeCount = context.holes.length;
+  return activePlayers(context)
+    .map((player) => {
+      const scores = context.scores.filter(
+        (s) => s.roundPlayerId === player.id && pars.has(s.holeId),
+      );
+      const gross = scores.reduce((sum, s) => sum + s.grossScore, 0);
+      const toPar = scores.reduce((sum, s) => sum + s.grossScore - pars.get(s.holeId)!, 0);
+      return { player, thru: scores.length, gross, toPar, full: scores.length === holeCount };
+    })
+    .sort((a, b) => (a.full && b.full ? a.gross - b.gross : Number(b.full) - Number(a.full)))
+    .map(({ player, thru, gross, toPar, full }) => ({
+      id: player.id,
+      name: player.displayNameSnapshot,
+      score: thru === 0 ? 'No scores' : `${gross} (${formatToPar(toPar)})`,
+      note: full || thru === 0 ? null : `${thru} of ${holeCount} holes`,
+    }));
+}
+
+/** Everything Results shows. Games speak in their own words; nothing is ranked or decided here. */
+export function buildRoundResults(
+  registry: GameRegistry,
+  context: RoundContext,
+  instances: readonly GameInstance[],
+): RoundResults {
+  const nameOf = new Map(context.players.map((p) => [p.id, p.displayNameSnapshot] as const));
+  return {
+    courseName: context.course.name,
+    playedAt: context.round.startedAt ?? context.round.completedAt,
+    players: playerResults(context),
+    teams: context.teams.map((team) => {
+      const members = context.teamMembers.filter((m) => m.teamId === team.id);
+      return `${team.name}: ${members.map((m) => nameOf.get(m.roundPlayerId)).join(', ')}`;
+    }),
+    games: instances.map((instance) => {
+      const outcome = gameOutcome(registry, context, instance);
+      return {
+        id: instance.id,
+        name: gameName(registry, instance),
+        headline: outcome?.summary?.headline ?? 'No result',
+        lines: outcome?.summary?.lines ?? [],
+        notes: undecided(outcome),
+      };
+    }),
+  };
+}

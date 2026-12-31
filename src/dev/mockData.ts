@@ -12,7 +12,6 @@ export const MOCK_ACTIVE_ROUND_ID = asId<'RoundId'>(
 export function createMockHomeData(now: Date = new Date(), withActiveRound = false): HomeData {
   const today1pm = new Date(now);
   today1pm.setHours(13, 0, 0, 0);
-  const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   return {
     currentUser: { displayName: 'JP' },
     activeRound: withActiveRound
@@ -44,15 +43,7 @@ export function createMockHomeData(now: Date = new Date(), withActiveRound = fal
         subtitle: 'Next round Oct 18',
       },
     ],
-    recentRounds: [
-      {
-        roundId: asId<'RoundId'>('00000000-0000-4000-8000-0000000000d1') as RoundId,
-        date: lastWeek.toISOString(),
-        courseName: 'Surrey Hills',
-        gross: 74,
-        summary: 'Won 2 competitions',
-      },
-    ],
+    recentRounds: [],
     lastUpdated: now.toISOString(),
   };
 }

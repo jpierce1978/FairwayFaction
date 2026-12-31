@@ -13,7 +13,7 @@ import { View } from 'react-native';
 // scoreScreen.test.tsx, and starting and returning to real rounds by startRoundFlow.test.tsx.
 const mockServices = {
   db: {},
-  rounds: { listInProgress: async () => [] },
+  rounds: { listInProgress: async () => [], listFinished: async () => [] },
 };
 jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
 const mockAuth = { session: { user: { id: 'u' } } };

@@ -1,6 +1,8 @@
 import type { SqlDatabase, SqlExecutor } from '../types';
 import type { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import type { ScoreEvent, FairwayResult } from '@/domains/scoring/types';
+import { isRoundOpenForScoring } from '@/domains/scoring/access';
+import type { RoundStatus } from '@/domains/rounds/types';
 import { validateScoreInput, type ScoreInput } from '@/domains/scoring/validation';
 import {
   asId,
@@ -90,6 +92,7 @@ export class ScoreRepository {
       throw new InvalidScoreError(validation.issues[0]?.message ?? 'Invalid score');
 
     return this.db.transaction(async (tx) => {
+      await assertOpen(tx, input.roundId);
       const existing = await tx.get<ScoreRow>(
         'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
         [input.roundPlayerId, input.holeId],
@@ -158,6 +161,7 @@ export class ScoreRepository {
         [roundPlayerId, holeId],
       );
       if (!existing) return;
+      await assertOpen(tx, existing.round_id);
       await tx.run('DELETE FROM score_events WHERE id = ?', [existing.id]);
       if (await this.queue.discardUnsent(tx, 'score_event', existing.id, existing.version)) return;
       await this.queue.enqueue(tx, {
@@ -176,6 +180,15 @@ export class ScoreRepository {
     );
     return rows.map(toScoreEvent);
   }
+}
+
+/** Results are saved from these scores, so a finished round has to be reopened before they change. */
+async function assertOpen(tx: SqlExecutor, roundId: string): Promise<void> {
+  const round = await tx.get<{ status: RoundStatus }>('SELECT status FROM rounds WHERE id = ?', [
+    roundId,
+  ]);
+  if (round && !isRoundOpenForScoring(round))
+    throw new InvalidScoreError('This round is not open for scoring.');
 }
 
 /** Cloud-facing shape: everything except the local-only syncStatus. */

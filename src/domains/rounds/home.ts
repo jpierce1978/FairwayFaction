@@ -29,6 +29,31 @@ export interface HomeData {
   lastUpdated: IsoTimestamp;
 }
 
+/** One line of Home's recent rounds. A part round shows how far it got, never a total. */
+export function describeRecentRound(round: {
+  id: RoundId;
+  courseName: string;
+  playedAt: IsoTimestamp;
+  courseHoles: number;
+  holesScored: number;
+  gross: number;
+  wins: number;
+}): HomeData['recentRounds'][number] {
+  const full = round.holesScored === round.courseHoles;
+  const wins = round.wins === 0 ? null : round.wins === 1 ? '1 win' : `${round.wins} wins`;
+  const holes =
+    full || round.holesScored === 0
+      ? `${round.courseHoles} holes`
+      : `${round.holesScored} of ${round.courseHoles} holes`;
+  return {
+    roundId: round.id,
+    date: round.playedAt,
+    courseName: round.courseName,
+    gross: full ? round.gross : null,
+    summary: [holes, wins].filter(Boolean).join(' • '),
+  };
+}
+
 export type HomeHero =
   | { kind: 'ACTIVE_ROUND'; roundId: RoundId; title: string; subtitle: string }
   | {

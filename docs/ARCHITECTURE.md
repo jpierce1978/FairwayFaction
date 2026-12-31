@@ -65,6 +65,10 @@ changes one at a time and takes everything it shows from the pure view model in 
 `tests/writeFlow.test.ts`, including rollback when the queue write fails and the full
 write → load context → recalculate loop.
 
+`RoundRepository.finishRound` completes a round the same way: it re-checks the saved scores with `domains/rounds/finish.ts`, then writes the
+round status, game statuses, decided `game_results` and their mutations together. `reopenRound` reverses it. After that, score writes to a
+round that is not open are refused.
+
 `MutationQueue` guarantees: FIFO claim (`rowid` order), claimed rows become `SYNCING`, transient failures
 return to `PENDING` with `retryCount+1` until `maxRetries` then `FAILED`, conflicts are parked as `CONFLICT`
 (never overwritten), and rows stranded `SYNCING` by a crash are released on the next sync.
@@ -135,7 +139,7 @@ GameModule<TConfig, TState, TResult> {
 - `(tabs)`: Home / Play / Groups / Me. `round/[roundId]`: Score / Games / GPS / Round (replaces the main tabs, UX_SPEC §4).
 - Without Supabase env vars the app uses an **in-memory dev auth mock** (flagged in the UI in dev builds).
   Apple/Google buttons exist but return a clear "not set up yet" message.
-- Built screens: auth flow, basic profile, Start Round, Play, Home (real active round, mock data otherwise), Me, Live Score, shells for everything else.
+- Built screens: auth flow, basic profile, Start Round, Play, Home (real active and recent rounds, mock data otherwise), Me, Live Score, Round Check, Results, shells for everything else.
 
 ## 9. Testing
 
@@ -148,6 +152,8 @@ GameModule<TConfig, TState, TResult> {
 | `scoreScreen`        | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                       |
 | `startRound`         | setup rules, teams and groups, saving a round whole or not at all, repeating the last round                    |
 | `startRoundFlow`     | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                      |
+| `finishRound`        | Round Check items, results, saving once, rollback, refusing unseen changes, reopening, score lock              |
+| `finishRoundFlow`    | last score → Round Check → Results → Home on real SQLite, fixing a missing score, reopening, failures          |
 | `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                       |
 | `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                              |
 | `games`              | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings |
@@ -163,5 +169,5 @@ GameModule<TConfig, TState, TResult> {
   lint, Metro bundle, component/navigation tests, and a web render of the error state.
 - The Supabase RLS suite runs on PGlite with `auth.users`/`auth.uid()`/roles stubbed; it is strong evidence, not a substitute for
   `supabase db reset` against the real stack.
-- No cloud transport, no pull sync, no real-time, no in-round Games standings or Finish Round, no GPS, no payments/RevenueCat/GHIN/push.
+- No cloud transport, no pull sync, no real-time, no in-round Games standings, no settlement, no GPS, no payments/RevenueCat/GHIN/push.
 - Web is intentionally unsupported (expo-sqlite web is experimental).
