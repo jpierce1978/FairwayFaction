@@ -46,11 +46,7 @@ export function PlayScreen() {
       <Card className="gap-3">
         <Text variant="heading">What are we playing today?</Text>
         <Text tone="muted">Discover golf games, learn the rules and see how to score them.</Text>
-        <Button
-          label="Explore Games"
-          variant="secondary"
-          onPress={() => router.push('/games')}
-        />
+        <Button label="Explore Games" variant="secondary" onPress={() => router.push('/games')} />
       </Card>
       <Card className="gap-2">
         <Text variant="label">Coming in a later milestone</Text>

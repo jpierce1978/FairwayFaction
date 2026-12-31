@@ -59,8 +59,8 @@ const routes = {
 };
 
 async function open(initialUrl: string) {
-  const nav = renderRouter(routes, { initialUrl });
-  return { nav, view: await nav };
+  const view = await renderRouter(routes, { initialUrl });
+  return { nav: view, view };
 }
 type View_ = Awaited<ReturnType<typeof open>>['view'];
 const press = async (view: View_, role: 'button' | 'checkbox' | 'radio', name: string | RegExp) =>
