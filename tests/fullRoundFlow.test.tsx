@@ -204,11 +204,11 @@ describe.each([9, 18])('today: %i holes of Stroke Play, Bingo Bango Bongo and pu
     expect(view.queryByRole('button', { name: 'Finish Round' })).toBeNull();
 
     // Back to 3 for the point, and to 6 for the missing score.
-    await press(/Choose another hole$/);
+    await press(/Choose another hole/);
     await press('Hole 3, complete');
     await press('Bongo, Ann');
     await view.findByText('Bongo: Ann on hole 3');
-    await press(/Choose another hole$/);
+    await press(/Choose another hole/);
     await press('Hole 6, not finished');
     await score('Leah', 6, HAND_CARDS.Leah[5]!);
     await putt('Leah', 6, 2);

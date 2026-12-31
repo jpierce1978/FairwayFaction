@@ -126,7 +126,7 @@ describe('backed up store', () => {
     };
     await store.save(bytes(1));
     backup.write = write;
-    backup.copy = held[0];
+    backup.copy = held[0] ?? null;
     await store.save(bytes(2));
     await settle();
     expect(backup.copy?.file).toEqual(bytes(2));
