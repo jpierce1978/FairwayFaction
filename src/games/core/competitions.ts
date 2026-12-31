@@ -7,7 +7,7 @@ import {
   type CompletionIssue,
   type CompletionValidation,
 } from './completion';
-import type { GameSummary, RoundContext } from './types';
+import type { GameSummary, Leaderboard, RoundContext } from './types';
 
 /**
  * Shared scoring core for games that total a value per hole and compare entrants
@@ -201,10 +201,14 @@ export interface CompetitionInput {
   entrants: readonly Entrant[];
 }
 
+type ScoreText = (standing: Pick<Standing, 'total' | 'rankValue' | 'parUnknown'>) => string;
+
 export interface ScoringStyle {
   best: 'LOWEST' | 'HIGHEST';
   /** Text for a score, e.g. "72 (E)" or "38 pts". */
-  format: (standing: Pick<Standing, 'total' | 'rankValue' | 'parUnknown'>) => string;
+  format: ScoreText;
+  /** The same score standing alone in a leaderboard, e.g. "72 (E)". */
+  board: ScoreText;
 }
 
 export function formatToPar(toPar: number): string {
@@ -216,12 +220,12 @@ export const STROKES: ScoringStyle = {
   best: 'LOWEST',
   format: ({ total, rankValue, parUnknown }) =>
     parUnknown ? `${total}` : `${total}, ${formatToPar(rankValue)}`,
+  board: ({ total, rankValue, parUnknown }) =>
+    parUnknown ? `${total}` : `${total} (${formatToPar(rankValue)})`,
 };
 
-export const POINTS: ScoringStyle = {
-  best: 'HIGHEST',
-  format: ({ total }) => `${total} ${Math.abs(total) === 1 ? 'pt' : 'pts'}`,
-};
+const points: ScoreText = ({ total }) => `${total} ${Math.abs(total) === 1 ? 'pt' : 'pts'}`;
+export const POINTS: ScoringStyle = { best: 'HIGHEST', format: points, board: points };
 
 function sumRank(entrant: Entrant, holes: readonly Hole[]): number {
   return holes.reduce((sum, hole) => sum + (entrant.onHole(hole)?.rank ?? 0), 0);
@@ -358,44 +362,60 @@ function describe(c: CompetitionState, style: ScoringStyle): string {
     return `${names.map((s) => s.name).join(', ')} tied (${score}), needs a tiebreak`;
   }
   if (leaders.length > 1) {
-    return `${leaders.map((s) => s.name).join(', ')} tied for the lead (${leaders
-      .map((s) => `${style.format(s)} thru ${s.holesPlayed}`)
-      .join('; ')})`;
+    // Golfers level on the same score and hole need it said only once.
+    const scores = new Set(leaders.map((s) => `${style.format(s)} thru ${s.holesPlayed}`));
+    return `${leaders.map((s) => s.name).join(', ')} tied for the lead (${[...scores].join('; ')})`;
   }
   return `${leader.name} leads (${score} thru ${leader.holesPlayed})`;
+}
+
+/** What an entrant's score is made of, in a few words. */
+export type DescribeEntrant = (c: CompetitionState, entrantId: string) => string | null;
+
+function leaderboard(
+  c: CompetitionState,
+  title: string | null,
+  style: ScoringStyle,
+  detailOf: DescribeEntrant,
+): Leaderboard {
+  return {
+    id: c.id,
+    title,
+    status: describe(c, style),
+    rows: c.standings.map((s) => {
+      const level = c.standings.filter((other) => other.position === s.position).length > 1;
+      const started = s.position !== null;
+      return {
+        id: s.entrantId,
+        position: started ? `${level ? 'T' : ''}${s.position}` : null,
+        name: s.name,
+        score: started ? style.board(s) : '–',
+        progress: !started ? 'Not started' : c.complete ? 'Final' : `Thru ${s.holesPlayed}`,
+        detail: started ? detailOf(c, s.entrantId) : null,
+      };
+    }),
+  };
 }
 
 export function competitionSummary(
   competitions: readonly CompetitionState[],
   style: ScoringStyle,
+  detailOf: DescribeEntrant = () => null,
 ): GameSummary {
-  const only = competitions.length === 1 ? competitions[0] : undefined;
-  if (only) {
-    return {
-      headline: describe(only, style),
-      lines: only.standings.map((s) =>
-        s.position === null
-          ? `${s.name}: no scores yet`
-          : `${s.position}. ${s.name}: ${style.format(s)}${
-              only.complete ? '' : ` thru ${s.holesPlayed}`
-            }`,
-      ),
-    };
-  }
-  const lines = competitions.map((c) => `${c.label}: ${describe(c, style)}`);
-  const started = competitions.some((c) => c.standings.some((s) => s.holesPlayed > 0));
+  const single = competitions.length === 1;
+  const boards = competitions.map((c) => leaderboard(c, single ? null : c.label, style, detailOf));
+  if (single) return { headline: boards[0]!.status, boards };
+  const isStarted = (c: CompetitionState) => c.standings.some((s) => s.holesPlayed > 0);
+  if (!competitions.some(isStarted)) return { headline: 'No scores yet', boards };
   // The first unfinished competition with scores is the one being played now.
-  const current = competitions.findIndex(
-    (c) => !c.complete && c.standings.some((s) => s.holesPlayed > 0),
-  );
-  if (!started) return { headline: 'No scores yet', lines };
-  if (current >= 0) return { headline: lines[current]!, lines };
+  const current = boards[competitions.findIndex((c) => !c.complete && isStarted(c))];
+  if (current) return { headline: `${current.title}: ${current.status}`, boards };
   if (competitions.some((c) => c.unresolvedTie.length > 0)) {
-    return { headline: 'Tiebreak needed', lines };
+    return { headline: 'Tiebreak needed', boards };
   }
   return {
     headline: competitions.every((c) => c.complete) ? 'All decided' : 'In progress',
-    lines,
+    boards,
   };
 }
 

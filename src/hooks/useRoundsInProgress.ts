@@ -10,6 +10,8 @@ import { useServices } from '@/providers/ServicesProvider';
 export interface RoundsInProgress {
   /** Newest first. */
   rounds: RoundInProgress[];
+  /** The sample round from an early test build, if this phone has it. */
+  practice: RoundInProgress | null;
   /** The hole the newest round picks up at. */
   currentHole: number;
   failed: boolean;
@@ -23,6 +25,7 @@ export function useRoundsInProgress(): RoundsInProgress {
   const userId = session?.user.id ?? null;
   const [state, setState] = useState<Omit<RoundsInProgress, 'reload'>>({
     rounds: [],
+    practice: null,
     currentHole: 1,
     failed: false,
   });
@@ -32,9 +35,9 @@ export function useRoundsInProgress(): RoundsInProgress {
     let active = true;
     void (async () => {
       try {
-        const rounds = (await repository.listInProgress(userId)).filter(
-          (r) => !isPracticeData(r.id),
-        );
+        const all = await repository.listInProgress(userId);
+        const rounds = all.filter((r) => !isPracticeData(r.id));
+        const practice = all.find((r) => isPracticeData(r.id)) ?? null;
         const context = rounds[0] ? await loadRoundContext(db, rounds[0].id) : null;
         let currentHole = 1;
         if (context) {
@@ -42,7 +45,7 @@ export function useRoundsInProgress(): RoundsInProgress {
           const holeId = resumeHole(context, group?.players ?? []);
           currentHole = sortedHoles(context).find((h) => h.id === holeId)?.holeNumber ?? 1;
         }
-        if (active) setState({ rounds, currentHole, failed: false });
+        if (active) setState({ rounds, practice, currentHole, failed: false });
       } catch {
         if (active) setState((previous) => ({ ...previous, failed: true }));
       }

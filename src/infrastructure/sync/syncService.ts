@@ -49,7 +49,7 @@ export class SyncService {
       return { ...report, skippedOffline: true };
     }
 
-    // Drain until empty or a batch makes no forward progress (all retries), avoiding a hot loop.
+    // Drain until empty, or until something has to be sent again: that waits for the next run.
     for (;;) {
       const batch = await db.transaction((tx) => queue.claimBatch(tx, this.batchSize));
       if (batch.length === 0) break;
@@ -67,7 +67,7 @@ export class SyncService {
         break;
       }
 
-      let progressed = false;
+      const retriedBefore = report.retried;
       await db.transaction(async (tx) => {
         for (const m of batch) {
           const outcome = outcomes[m.id];
@@ -77,23 +77,19 @@ export class SyncService {
           } else if (outcome.status === 'SYNCED') {
             await queue.markSynced(tx, m.id);
             report.synced++;
-            progressed = true;
           } else if (outcome.status === 'CONFLICT') {
             await queue.markConflict(tx, m.id, outcome.reason);
             report.conflicts++;
-            progressed = true;
           } else if (outcome.status === 'REJECTED') {
             await queue.markFailed(tx, m.id, outcome.error);
             report.failed++;
-            progressed = true;
           } else {
-            const next = await queue.markRetry(tx, m.id, outcome.error);
-            if (next === 'FAILED') report.failed++;
-            else report.retried++;
+            await queue.markRetry(tx, m.id, outcome.error);
+            report.retried++;
           }
         }
       });
-      if (!progressed) break;
+      if (report.retried > retriedBefore) break;
     }
     return report;
   }

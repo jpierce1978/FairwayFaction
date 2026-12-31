@@ -7,11 +7,11 @@ import {
   type RoundSetup,
 } from '@/domains/rounds/setup';
 import { planSetupCommand } from '@/domains/voice/setupCommand';
-import { createDevelopmentRegistry } from '@/games';
+import { createTestRegistry } from './helpers/lowTotal';
 import { BEST_BALL_KEY } from '@/games/best-ball';
 import { USER } from './helpers/fixtures';
 
-const registry = createDevelopmentRegistry();
+const registry = createTestRegistry();
 const jp = memberPlayer(USER, 'JP', null);
 const people = [jp, ...['Paul', 'Leah', 'Enrique', 'Sam'].map((n) => guestPlayer(n, n))];
 const four: RoundSetup = people.slice(1, 4).reduce(togglePlayer, {

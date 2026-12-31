@@ -15,8 +15,8 @@ import NewCourseRoute from '@/app/start-round/new-course';
 import ParsRoute from '@/app/start-round/pars';
 import PlayersRoute from '@/app/start-round/players';
 import TeamsRoute from '@/app/start-round/teams';
-import { ensurePracticeRound } from '@/dev/practiceRound';
-import { createDevelopmentRegistry } from '@/games';
+import { seedOldPracticeRound } from './helpers/practiceRound';
+import { createTestRegistry } from './helpers/lowTotal';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
@@ -77,7 +77,7 @@ describe('Start Round', () => {
   beforeEach(async () => {
     db = await migratedDb();
     const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
-    const registry = createDevelopmentRegistry();
+    const registry = createTestRegistry();
     courses = new CourseRepository(db, queue, sequentialIds('c'));
     const services = {
       db,
@@ -348,18 +348,20 @@ describe('Start Round', () => {
   });
 
   it('keeps the development practice round out of real setup', async () => {
-    await ensurePracticeRound(db, USER);
+    await seedOldPracticeRound(db, USER);
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course: Choose a course/);
     expect(await view.findByText('Quick Round')).toBeTruthy();
     expect(view.queryByRole('radio', { name: /practice|willow/i })).toBeNull();
     expect(view.getAllByRole('radio')).toHaveLength(2); // only the ready-made ones
     await view.unmount();
-    const listed = jest.spyOn(mockServices.rounds, 'listInProgress');
     const play = await open('/play');
-    await waitFor(() => expect(listed).toHaveBeenCalled());
-    expect(await listed.mock.results[0]!.value).toHaveLength(1); // on the phone, but not shown
+    expect(await play.view.findByText('Practice Round')).toBeTruthy(); // kept, but set apart
     expect(play.view.queryByText('ROUND IN PROGRESS')).toBeNull();
+    await play.view.unmount();
+    const home = await open('/');
+    await home.view.findByText('No rounds yet.');
+    expect(home.view.queryByText('ROUND IN PROGRESS')).toBeNull();
   });
 
   it('explains when setup cannot be read, and recovers', async () => {

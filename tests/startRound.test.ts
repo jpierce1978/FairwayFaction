@@ -30,7 +30,8 @@ import {
   validateSetup,
   type RoundSetup,
 } from '@/domains/rounds/setup';
-import { createDevelopmentRegistry, createProductionRegistry } from '@/games';
+import { createProductionRegistry } from '@/games';
+import { createTestRegistry } from './helpers/lowTotal';
 import { playableGames } from '@/games/options';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import {
@@ -193,7 +194,7 @@ describe('round setup', () => {
   });
 
   it('never offers the development sample game', () => {
-    const keys = playableGames(createDevelopmentRegistry()).map((g) => g.module.key);
+    const keys = playableGames(createTestRegistry()).map((g) => g.module.key);
     expect(keys).toEqual(['stroke-play', 'modified-stableford', 'best-ball', 'bingo-bango-bongo']);
   });
 

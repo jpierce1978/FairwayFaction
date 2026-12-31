@@ -1,6 +1,7 @@
 import '../global.css';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { BackupNotice } from '@/components/BackupNotice';
 import { LoadingState } from '@/components/ui';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { AppProviders } from '@/providers/AppProviders';
@@ -49,6 +50,7 @@ function RootNavigator() {
           name="round-results/[roundId]"
           options={{ headerShown: true, title: 'Results' }}
         />
+        <Stack.Screen name="settings" options={{ headerShown: true, title: 'Settings' }} />
         <Stack.Screen
           name="statistics/index"
           options={{ headerShown: true, title: 'Statistics' }}
@@ -70,6 +72,7 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style="auto" />
+      <BackupNotice />
       <RootNavigator />
     </AppProviders>
   );

@@ -6,6 +6,9 @@ import {
   isRecord,
   parsNeededIssues,
   POINTS,
+  scoreLookup,
+  segmentHoles,
+  STROKES,
   unknownKeyIssues,
   type CompetitionConfig,
 } from '@/games/core/competitions';
@@ -134,6 +137,7 @@ export const modifiedStablefordModule: GameModule<ModifiedStablefordConfig, Indi
 
   calculate(context, config) {
     const state = score(context, config);
+    const scoreOf = scoreLookup(context);
     return {
       state,
       results: competitionResults(state.competitions, {
@@ -142,7 +146,17 @@ export const modifiedStablefordModule: GameModule<ModifiedStablefordConfig, Indi
         unitsPerWin: config.unitsPerWin,
         style: POINTS,
       }),
-      summary: competitionSummary(state.competitions, POINTS),
+      summary: competitionSummary(state.competitions, POINTS, (c, playerId) => {
+        const played = segmentHoles(context, c.segment).flatMap((hole) => {
+          const gross = scoreOf(playerId, hole.id);
+          return gross === undefined ? [] : [{ gross, par: hole.par }];
+        });
+        const total = played.reduce((sum, h) => sum + h.gross, 0);
+        return `Gross ${STROKES.board(
+          total,
+          played.reduce((sum, h) => sum + h.gross - h.par, 0),
+        )}`;
+      }),
     };
   },
 

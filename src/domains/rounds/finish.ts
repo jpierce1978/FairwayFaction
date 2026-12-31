@@ -2,10 +2,10 @@ import type { FactionRole } from '@/domains/factions/types';
 import type { GameInstance } from '@/domains/games/types';
 import { can, resolveCapabilities } from '@/domains/permissions';
 import { formatToPar } from '@/domains/scoring/entry';
-import { formatPutts } from '@/domains/scoring/putts';
+import { formatPutts, puttingBoard } from '@/domains/scoring/putts';
 import { calculateGames, type GameInstanceOutcome } from '@/games/core/engine';
 import type { GameRegistry } from '@/games/core/registry';
-import type { RoundContext } from '@/games/core/types';
+import type { Leaderboard, RoundContext } from '@/games/core/types';
 import { optionForConfiguration, playableGames } from '@/games/options';
 import type { HoleId, RoundPlayerId, UserId } from '@/types/ids';
 import type { Round, RoundPlayer } from './types';
@@ -222,7 +222,8 @@ export interface GameResultView {
   /** The variant being played, e.g. "Two best balls, added together". Null when unknown. */
   rules: string | null;
   headline: string;
-  lines: string[];
+  /** Everyone's standing in each competition. Empty when the game could not be worked out. */
+  boards: Leaderboard[];
   notes: string[];
 }
 
@@ -234,6 +235,8 @@ export interface RoundResults {
   games: GameResultView[];
   /** A hole has no par yet, so scores to par are left out. */
   parsMissing: boolean;
+  /** Null when no putts were entered. */
+  putting: Leaderboard | null;
 }
 
 /** Finished cards first, lowest first. Part rounds follow, in start order, because totals over different holes don't compare. */
@@ -294,7 +297,7 @@ export function buildRoundGames(
       name: gameName(registry, instance),
       rules: optionForConfiguration(options ?? [], instance.configuration)?.label ?? null,
       headline: outcome?.summary?.headline ?? 'No result',
-      lines: outcome?.summary?.lines ?? [],
+      boards: outcome?.summary?.boards ?? [],
       notes: undecided(outcome).map((r) => r.message),
     };
   });
@@ -317,5 +320,6 @@ export function buildRoundResults(
     }),
     games: buildRoundGames(registry, context, instances),
     parsMissing: context.holes.some((h) => h.parIsGuess),
+    putting: puttingBoard(context),
   };
 }

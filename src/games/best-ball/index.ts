@@ -243,7 +243,13 @@ export const bestBallModule: GameModule<BestBallConfig, BestBallState> = {
         unitsPerWin: config.unitsPerWin,
         style: STROKES,
       }),
-      summary: competitionSummary(state.competitions, STROKES),
+      summary: competitionSummary(state.competitions, STROKES, (_, teamId) =>
+        context.teams
+          .filter((team) => team.id === teamId)
+          .flatMap((team) => membersOf(context, team.id))
+          .map((p) => p.displayNameSnapshot)
+          .join(', '),
+      ),
     };
   },
 
