@@ -4,7 +4,8 @@ import type { FactionId, RoundId } from '@/types/ids';
 
 /** How many holes of one par were played in one number of strokes on a single card. */
 export interface HoleTally {
-  par: number;
+  /** Null when nobody set the hole's par: the strokes count, but not against par. */
+  par: number | null;
   strokes: number;
   count: number;
 }

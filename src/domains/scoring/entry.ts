@@ -50,6 +50,11 @@ export function scoreName(gross: number, par: number): string {
   return names[gross - par] ?? `${formatToPar(gross - par)} to par`;
 }
 
+/** Null when the hole's par is not set, because "Birdie" would only be a guess. */
+export function scoreNameOn(gross: number, hole: Hole): string | null {
+  return hole.parIsGuess && gross !== 1 ? null : scoreName(gross, hole.par);
+}
+
 export interface ScoringGroup {
   key: string;
   label: string;
@@ -121,7 +126,7 @@ export function resumeHole(context: RoundContext, players: readonly RoundPlayer[
 export interface PlayerEntry {
   id: RoundPlayerId;
   name: string;
-  /** "E thru 5", or "No scores yet". */
+  /** "E thru 5", "21 strokes thru 5" while a par is missing, or "No scores yet". */
   progress: string;
   /** Set only when the group plays mixed tees; otherwise the header carries it. */
   teeLabel: string | null;
@@ -188,13 +193,18 @@ export interface ScoreEntryViewModel {
 function progressFor(context: RoundContext, playerId: RoundPlayerId): string {
   let thru = 0;
   let toPar = 0;
+  let gross = 0;
+  let parsKnown = true;
   for (const hole of context.holes) {
     const score = findScore(context, playerId, hole.id);
     if (!score) continue;
     thru += 1;
+    gross += score.grossScore;
     toPar += score.grossScore - hole.par;
+    if (hole.parIsGuess) parsKnown = false;
   }
-  return thru === 0 ? 'No scores yet' : `${formatToPar(toPar)} thru ${thru}`;
+  if (thru === 0) return 'No scores yet';
+  return `${parsKnown ? formatToPar(toPar) : `${gross} strokes`} thru ${thru}`;
 }
 
 function teeInfo(context: RoundContext, player: RoundPlayer, holeId: HoleId) {
@@ -248,7 +258,7 @@ export function buildScoreEntry(
       progress: progressFor(context, player.id),
       teeLabel: teeLabel === null ? tees[i]!.label : null,
       gross,
-      scoreName: gross === null ? null : scoreName(gross, hole.par),
+      scoreName: gross === null ? null : scoreNameOn(gross, hole),
       canScore,
       putts: score?.putts ?? null,
       // Saving putts would also confirm a disputed score, so that is settled first.

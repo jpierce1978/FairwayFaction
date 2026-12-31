@@ -91,9 +91,11 @@ export function setupFromRound(
     return option ? [{ key: instance.gameDefinitionKey, optionId: option.id }] : [];
   });
   const holes = [...context.holes].sort((a, b) => a.holeNumber - b.holeNumber);
+  // An unnamed Quick Round could have been anywhere, so the next one asks where.
+  const course = context.course.isQuick ? null : { course: context.course, holes };
   return {
     factionId: context.round.factionId,
-    course: { course: context.course, holes },
+    course,
     players,
     games,
     teams: null,
@@ -127,7 +129,7 @@ export function setupForFaction(
   return {
     ...setup,
     factionId: faction.id,
-    course: home ?? setup.course,
+    course: home ? { course: home.course, holes: home.holes } : setup.course,
     players: (regulars.length > 0 ? regulars : golfers).map((g) => g.golfer),
   };
 }

@@ -4,6 +4,7 @@ import {
   competitionSummary,
   DEFAULT_COMPETITION_CONFIG,
   isRecord,
+  parsNeededIssues,
   POINTS,
   scoreLookup,
   segmentHoles,
@@ -127,6 +128,7 @@ export const modifiedStablefordModule: GameModule<ModifiedStablefordConfig, Indi
 
   validateConfiguration: (context, config) =>
     fromIssues([
+      ...parsNeededIssues(context, 'Modified Stableford'),
       ...competitionConfigIssues(context, config, ['points']),
       ...(isRecord(config) ? pointTableIssues(config.points) : []),
     ]),
@@ -150,10 +152,10 @@ export const modifiedStablefordModule: GameModule<ModifiedStablefordConfig, Indi
           return gross === undefined ? [] : [{ gross, par: hole.par }];
         });
         const total = played.reduce((sum, h) => sum + h.gross, 0);
-        return `Gross ${STROKES.board(
+        return `Gross ${STROKES.board({
           total,
-          played.reduce((sum, h) => sum + h.gross - h.par, 0),
-        )}`;
+          rankValue: played.reduce((sum, h) => sum + h.gross - h.par, 0),
+        })}`;
       }),
     };
   },

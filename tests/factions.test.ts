@@ -1,3 +1,4 @@
+import { buildCourse, noPars } from '@/domains/courses/setup';
 import {
   describeFaction,
   rosterGuests,
@@ -228,6 +229,22 @@ describe("a group's usual round", () => {
     expect((await usual()).course?.course.name).toBe('Course 9');
     expect((await usual()).games).toHaveLength(1);
   });
+});
+
+it('after an unnamed Quick Round, a group is asked where it plays next', async () => {
+  await create();
+  const quick = buildCourse(
+    { name: '', numberOfHoles: 9, pars: noPars(9) },
+    { generateId: sequentialIds('q'), timezone: 'UTC' },
+  );
+  const round = buildRound(
+    { ...(await usual()), course: quick },
+    { registry, userId: USER, generateId: sequentialIds('n'), now: '2026-10-05T17:00:00.000Z' },
+  );
+  await rounds.startRound(round);
+  const next = await usual();
+  expect(next.course).toBeNull();
+  expect(next.players).toHaveLength(3);
 });
 
 describe('which group a round counts for', () => {

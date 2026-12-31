@@ -402,3 +402,27 @@ checks as a spoken command: who may score is read again from the saved round (th
 since it was shown is never overwritten. `tests/roundActions.test.ts` plays whole rounds both ways and expects the same scores, standings
 and results. A new way in, such as a native recognizer or a widget, should build a `RoundAction` and never call the repositories itself.
 Starting, finishing and reopening a round keep their own single entry points in `RoundRepository`, which already check again when saving.
+
+## Course setup
+
+**D-120 · A par nobody has set is marked as unset, not saved as a 4.**
+Quick Round starts with no pars. `holes.par_is_guess` marks them, and `par` holds a neutral 4 that only decides which score buttons come
+first. Strokes always count. Scores to par, score names, par statistics and average standings leave those holes out until the par is set, on
+the Score screen or afterwards from Results. Local migration 003 also marks saved courses where every par is still 4, because the old form
+started there, unless Modified Stableford was played on them.
+
+**D-121 · Pars are asked for before the round only when a game is played against them.**
+Modified Stableford refuses a course with an unset par, so its points and winner never come from a guess. The other games compare strokes.
+
+**D-122 · A par that a finished round used can't change; an unset one can always be filled in.**
+Pars are shared by every round on a course (D-32), so a later change would rewrite results. Reopening the round unlocks them.
+
+**D-123 · A Quick Round without a name belongs to its round only.**
+It could be anywhere, so it isn't listed or repeated until the golfer names it. A named, ready-made or quick course is saved in the same
+transaction as its first round, so changing your mind during setup leaves nothing behind.
+
+**D-124 · Ready-made courses hold only pars, each with its source.**
+Moore's come from the club's website. Surrey Hills' come from TheGrint and the app asks the golfer to check them. The keys match the GPS
+green positions. A course the golfer already has under the same name is never duplicated or replaced. Favorites stay on the phone.
+**Before cloud sync:** the cloud `holes` and `courses` tables need matching columns, or an unset par would arrive as a real 4. No cloud
+migration has been written or applied.

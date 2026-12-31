@@ -15,14 +15,15 @@ import {
 } from '@/components/ui';
 import {
   otherScores,
-  scoreName,
+  scoreNameOn,
   type GameAwardEntry,
   type HoleOption,
   type PlayerEntry,
   type ScoreEntryViewModel,
   type ScoringGroup,
 } from '@/domains/scoring/entry';
-import { PAR_CHOICES } from '@/domains/courses/setup';
+import { PAR_CHOICES, parOf } from '@/domains/courses/setup';
+import type { Hole } from '@/domains/courses/types';
 import type { AwardKey } from '@/domains/scoring/awards';
 import { formatPutts, type PuttTracking } from '@/domains/scoring/putts';
 import type { GameStatusLine } from '@/domains/games/status';
@@ -169,7 +170,7 @@ function Scorecard({
           <PlayerCard
             key={player.id}
             player={player}
-            par={entry.hole.par}
+            hole={entry.hole}
             likely={entry.likelyScores}
             moreOpen={moreFor === player.id}
             onToggleMore={() => setMoreFor((open) => (open === player.id ? null : player.id))}
@@ -215,7 +216,13 @@ function examplesFor({ hole, players, games }: ScoreEntryViewModel): string[] {
   return [
     second ? `${first} ${hole.par}, ${second} ${hole.par + 1}` : `${first} ${hole.par}`,
     `${first} ${hole.par + 1} with 2 putts`,
-    second ? `${first} birdie, everyone else par` : `Hole ${hole.holeNumber}, ${first} birdie`,
+    ...(hole.parIsGuess
+      ? []
+      : [
+          second
+            ? `${first} birdie, everyone else par`
+            : `Hole ${hole.holeNumber}, ${first} birdie`,
+        ]),
     ...(award ? [`${award} to ${second ?? first}`] : []),
   ];
 }
@@ -236,7 +243,10 @@ function HoleHeader({
 }) {
   const colors = useThemeColors();
   const { hole, handicapIndex, teeLabel, previous, next } = entry;
-  const facts = [`Par ${hole.par}`, handicapIndex === null ? null : `HCP ${handicapIndex}`]
+  const facts = [
+    hole.parIsGuess ? 'Par not set' : `Par ${hole.par}`,
+    handicapIndex === null ? null : `HCP ${handicapIndex}`,
+  ]
     .filter(Boolean)
     .join(' • ');
   return (
@@ -267,7 +277,7 @@ function HoleHeader({
         </Pressable>
         <HoleStep direction="forward" to={next} onPress={() => onGoToHole(next.id)} />
       </View>
-      {choosingHole && onPar ? (
+      {onPar && (choosingHole || hole.parIsGuess) ? (
         <View className="flex-row items-center gap-2 px-2 pt-2">
           <Text variant="label" tone="muted" maxFontSizeMultiplier={BUTTON_FONT_SCALE}>
             Par
@@ -277,7 +287,7 @@ function HoleHeader({
               key={par}
               label={`${par}`}
               accessibilityLabel={`Hole ${hole.holeNumber} is a par ${par}`}
-              selected={par === hole.par}
+              selected={par === parOf(hole)}
               onPress={() => onPar(par)}
             />
           ))}
@@ -358,7 +368,7 @@ function GroupSwitcher({
 
 function PlayerCard({
   player,
-  par,
+  hole,
   likely,
   moreOpen,
   onToggleMore,
@@ -367,7 +377,7 @@ function PlayerCard({
   onPutts,
 }: {
   player: PlayerEntry;
-  par: number;
+  hole: Hole;
   likely: number[];
   moreOpen: boolean;
   onToggleMore: () => void;
@@ -382,7 +392,7 @@ function PlayerCard({
       key={score}
       inGrid={inGrid}
       label={`${score}`}
-      accessibilityLabel={`${player.name}, ${score}, ${scoreName(score, par)}`}
+      accessibilityLabel={[player.name, score, scoreNameOn(score, hole)].filter(Boolean).join(', ')}
       selected={gross === score}
       onPress={() => onScore(score)}
     />
@@ -403,8 +413,9 @@ function PlayerCard({
         <View className="items-end">
           {gross !== null ? (
             <Text variant="label">
-              {gross} • {player.scoreName}
-              {putts === null ? '' : ` • ${formatPutts(putts)}`}
+              {[gross, player.scoreName, putts === null ? null : formatPutts(putts)]
+                .filter((part) => part !== null)
+                .join(' • ')}
             </Text>
           ) : null}
           <Text variant="caption" tone="muted">
@@ -432,7 +443,7 @@ function PlayerCard({
       ) : null}
       {player.canScore && moreOpen ? (
         <OtherScores
-          par={par}
+          par={hole.par}
           option={(score) => option(score, true)}
           onClear={gross === null ? undefined : onClear}
         />

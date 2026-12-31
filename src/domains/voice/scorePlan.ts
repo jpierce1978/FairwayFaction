@@ -8,7 +8,7 @@ import {
   type RoundAction,
 } from '@/domains/scoring/actions';
 import type { RoundChange } from '@/domains/scoring/changes';
-import { scoreName, sortedHoles, type ScoringGroup } from '@/domains/scoring/entry';
+import { scoreNameOn, sortedHoles, type ScoringGroup } from '@/domains/scoring/entry';
 import { formatPutts } from '@/domains/scoring/putts';
 import type { ScoreEvent } from '@/domains/scoring/types';
 import { validateScoreInput } from '@/domains/scoring/validation';
@@ -114,6 +114,12 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
       problems.push(`Say ${name}'s score on hole ${hole.holeNumber} along with the putts.`);
       return;
     }
+    if (gross && 'toPar' in gross && hole.parIsGuess) {
+      problems.push(
+        `The par of hole ${hole.holeNumber} isn't set. Say the number of strokes instead.`,
+      );
+      return;
+    }
     const grossScore =
       gross === undefined
         ? was!.grossScore
@@ -127,7 +133,8 @@ export function planScoreCommand(text: string, input: PlanInput): ScorePlan {
     }
     const change = changeScore(context, key, { grossScore, putts: entry.putts });
     const putts = change.next?.putts ?? null;
-    const detail = `${where}: ${grossScore} (${scoreName(grossScore, hole.par)})${putts === null ? '' : `, ${formatPutts(putts)}`}`;
+    const called = scoreNameOn(grossScore, hole);
+    const detail = `${where}: ${grossScore}${called ? ` (${called})` : ''}${putts === null ? '' : `, ${formatPutts(putts)}`}`;
     add({ ...line, detail }, change);
   };
   command.entries.forEach(planScore);

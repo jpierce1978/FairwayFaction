@@ -16,6 +16,7 @@ import { asId, type FactionId, type GuestProfileId, type RoundId, type UserId } 
 import { systemClock, type Clock } from '@/utils/clock';
 import type { IdGenerator } from '@/utils/ids';
 import type { SqlDatabase, SqlExecutor, SqlValue } from '../types';
+import { saveCourseIn } from './courseRepository';
 import { saveNewGuest } from './guests';
 import { assertCanStartFor, assignRoundFaction } from './roundFaction';
 import { loadFactionRole, loadGameInstances, loadRoundContext } from './roundContextLoader';
@@ -88,6 +89,13 @@ export class RoundRepository {
     const { round } = context;
     await this.db.transaction(async (tx) => {
       await assertCanStartFor(tx, round.factionId, round.createdBy);
+      // A Quick Round or ready-made course is saved with its first round.
+      await saveCourseIn(
+        tx,
+        this.queue,
+        { course: context.course, holes: [...context.holes] },
+        round.createdBy,
+      );
       for (const guest of guests) await saveNewGuest(tx, this.queue, guest);
       await this.insert(tx, 'round', round.id, round, 'rounds', {
         id: round.id,

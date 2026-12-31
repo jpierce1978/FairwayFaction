@@ -7,6 +7,7 @@ import type { HoleTally, StatPlayer, StatRound } from './types';
  * - A golfer played a round when they have at least one score in it.
  * - Averages, best rounds and head-to-head use full cards only, and never mix 9 and 18 holes.
  * - Hole statistics use every hole with a score. A missing score is never filled in.
+ * - A hole whose par nobody set counts for strokes, but never for anything measured against par.
  * - Strokes are read once per round, however many games that round had.
  */
 
@@ -16,7 +17,8 @@ export interface Card {
   round: StatRound;
   holesScored: number;
   gross: number;
-  toPar: number;
+  /** Null when a scored hole has no par yet. */
+  toPar: number | null;
   /** Every hole of the course has a score. */
   full: boolean;
 }
@@ -26,7 +28,9 @@ export interface LengthStats {
   /** Full cards. */
   rounds: number;
   averageGross: number;
-  averageToPar: number;
+  /** Over the full cards whose pars are all set. Null when there are none. */
+  averageToPar: number | null;
+  toParRounds: number;
   best: Card;
   /** Average to par over the latest rounds, once there are more rounds than that to compare with. */
   recentToPar: number | null;
@@ -74,6 +78,8 @@ export interface PersonStats {
   /** Newest first. */
   cards: Card[];
   holesScored: number;
+  /** Scored holes left out of everything measured against par. */
+  holesWithoutPar: number;
   /** 18 holes first. */
   lengths: LengthStats[];
   scoring: ScoreShare[];
@@ -108,7 +114,9 @@ export function describeTrend(recentToPar: number, averageToPar: number): string
 /** "84 (+12)", or how far a part round got, because totals over fewer holes don't compare. */
 export function describeCard(card: Card): string {
   return card.full
-    ? `${card.gross} (${formatToPar(card.toPar)})`
+    ? card.toPar === null
+      ? `${card.gross}`
+      : `${card.gross} (${formatToPar(card.toPar)})`
     : `${card.holesScored} of ${card.round.courseHoles} holes`;
 }
 
@@ -118,7 +126,9 @@ function cardOf(round: StatRound, player: StatPlayer): Card {
     round,
     holesScored,
     gross: sum(player.holes, (h) => h.strokes * h.count),
-    toPar: sum(player.holes, (h) => (h.strokes - h.par) * h.count),
+    toPar: player.holes.some((h) => h.par === null)
+      ? null
+      : sum(player.holes, (h) => (h.strokes - h.par!) * h.count),
     full: holesScored > 0 && holesScored === round.courseHoles,
   };
 }
@@ -131,17 +141,20 @@ function lengthStats(cards: readonly Card[], courseHoles: number): LengthStats[]
   const full = cards.filter((c) => c.full && c.round.courseHoles === courseHoles);
   const [first] = full;
   if (!first) return [];
-  const better = (a: Card, b: Card) => a.gross - b.gross || a.toPar - b.toPar;
+  const toPars = full.flatMap((c) => c.toPar ?? []);
+  const average = (values: number[]) => (values.length > 0 ? mean(values, (v) => v) : null);
+  const better = (a: Card, b: Card) =>
+    a.gross - b.gross || (a.toPar === null || b.toPar === null ? 0 : a.toPar - b.toPar);
   return [
     {
       courseHoles,
       rounds: full.length,
       averageGross: mean(full, (c) => c.gross),
-      averageToPar: mean(full, (c) => c.toPar),
+      averageToPar: average(toPars),
+      toParRounds: toPars.length,
       // On equal scores the latest round stands.
       best: full.reduce((best, c) => (better(c, best) < 0 ? c : best), first),
-      recentToPar:
-        full.length > RECENT_ROUNDS ? mean(full.slice(0, RECENT_ROUNDS), (c) => c.toPar) : null,
+      recentToPar: toPars.length > RECENT_ROUNDS ? average(toPars.slice(0, RECENT_ROUNDS)) : null,
     },
   ];
 }
@@ -154,7 +167,10 @@ const SCORE_NAMES: { label: string; includes: (toPar: number) => boolean }[] = [
   { label: 'Double bogey or worse', includes: (d) => d >= 2 },
 ];
 
-function scoringOf(holes: readonly HoleTally[]): ScoreShare[] {
+type KnownTally = HoleTally & { par: number };
+const knownPar = (h: HoleTally): h is KnownTally => h.par !== null;
+
+function scoringOf(holes: readonly KnownTally[]): ScoreShare[] {
   const total = sum(holes, (h) => h.count);
   if (total === 0) return [];
   return SCORE_NAMES.map(({ label, includes }) => {
@@ -166,7 +182,7 @@ function scoringOf(holes: readonly HoleTally[]): ScoreShare[] {
   });
 }
 
-function byParOf(holes: readonly HoleTally[]): ParAverage[] {
+function byParOf(holes: readonly KnownTally[]): ParAverage[] {
   const pars = [...new Set(holes.map((h) => h.par))].sort((a, b) => a - b);
   return pars.map((par) => {
     const same = holes.filter((h) => h.par === par);
@@ -235,13 +251,15 @@ export function buildPersonStats(
   const [latest] = entries;
   if (!latest) return null;
   const cards = entries.map((e) => e.card);
-  const holes = entries.flatMap((e) => e.player.holes);
+  const all = entries.flatMap((e) => e.player.holes);
+  const holes = all.filter(knownPar);
   const games = gameRecords(rounds, personId);
   return {
     personId,
     name: latest.player.name,
     cards,
     holesScored: sum(cards, (c) => c.holesScored),
+    holesWithoutPar: sum(all, (h) => h.count) - sum(holes, (h) => h.count),
     lengths: [18, 9].flatMap((n) => lengthStats(cards, n)),
     scoring: scoringOf(holes),
     byPar: byParOf(holes),
@@ -321,10 +339,10 @@ export function buildStandings(
       case 'AVERAGE':
         return {
           person,
-          rank: average ? oneDecimal(average.averageToPar) : null,
-          value: average ? formatAverageToPar(average.averageToPar) : '–',
+          rank: average?.averageToPar == null ? null : oneDecimal(average.averageToPar),
+          value: average?.averageToPar == null ? '–' : formatAverageToPar(average.averageToPar),
           detail: average
-            ? `Average ${formatAverage(average.averageGross)} over ${plural(average.rounds, 'round')}`
+            ? `Average ${formatAverage(average.averageGross)} over ${plural(average.rounds, 'round')}${average.averageToPar === null ? '. Pars not set' : ''}`
             : `No full ${length ? `${length}-hole ` : ''}round yet`,
         };
       case 'WINS':

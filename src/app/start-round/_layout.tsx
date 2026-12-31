@@ -23,6 +23,7 @@ export default function StartRoundLayout() {
         <Stack.Screen name="faction" options={{ title: 'Counts For' }} />
         <Stack.Screen name="course" options={{ title: 'Course' }} />
         <Stack.Screen name="new-course" options={{ title: 'Add a Course' }} />
+        <Stack.Screen name="pars" options={{ title: 'Pars' }} />
         <Stack.Screen name="players" options={{ title: 'Players' }} />
         <Stack.Screen name="groups" options={{ title: 'Playing Groups' }} />
         <Stack.Screen name="games" options={{ title: 'Games' }} />

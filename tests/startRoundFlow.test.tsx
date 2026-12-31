@@ -12,6 +12,7 @@ import GamesRoute from '@/app/start-round/games';
 import GroupsRoute from '@/app/start-round/groups';
 import StartRoundRoute from '@/app/start-round/index';
 import NewCourseRoute from '@/app/start-round/new-course';
+import ParsRoute from '@/app/start-round/pars';
 import PlayersRoute from '@/app/start-round/players';
 import TeamsRoute from '@/app/start-round/teams';
 import { seedOldPracticeRound } from './helpers/practiceRound';
@@ -56,6 +57,7 @@ const routes = {
   'start-round/course': CourseRoute,
   'start-round/new-course': NewCourseRoute,
   'start-round/faction': Stub,
+  'start-round/pars': ParsRoute,
   'start-round/players': PlayersRoute,
   'start-round/groups': GroupsRoute,
   'start-round/games': GamesRoute,
@@ -111,6 +113,8 @@ describe('Start Round', () => {
     await fireEvent.changeText(view.getByLabelText('Course name'), 'Surrey Hills');
     await press(view, 'button', '9 holes');
     await press(view, 'button', 'Hole 1, par 5');
+    expect(view.getByText('8 holes have no par')).toBeTruthy();
+    await press(view, 'button', 'Set the Rest to Par 4');
     expect(view.getByText('Total par 37')).toBeTruthy();
     await press(view, 'button', 'Save Course');
     await waitFor(() => expect(nav).toHavePathname('/start-round'));
@@ -178,7 +182,7 @@ describe('Start Round', () => {
     await addCourse();
     const first = await open('/start-round');
     await press(first.view, 'button', /^Course/);
-    await press(first.view, 'radio', /^Surrey Hills/);
+    await press(first.view, 'radio', /^Surrey Hills, 9 holes/);
     await press(first.view, 'button', 'Start Round');
     await first.view.findByText('Hole 1');
     await first.view.unmount();
@@ -207,7 +211,7 @@ describe('Start Round', () => {
     await addCourse();
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course/);
-    await press(view, 'radio', /^Surrey Hills/);
+    await press(view, 'radio', /^Surrey Hills, 9 holes/);
     await db.exec('ALTER TABLE round_players RENAME TO broken');
     await press(view, 'button', 'Start Round');
     expect(await view.findByText(/The round didn't start, and nothing was saved/)).toBeTruthy();
@@ -235,7 +239,7 @@ describe('Start Round', () => {
     await addCourse();
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course/);
-    await press(view, 'radio', /^Surrey Hills/);
+    await press(view, 'radio', /^Surrey Hills, 9 holes/);
     await press(view, 'button', /^Players/);
     for (const name of ['Paul', 'Leah', 'Enrique', 'Bob']) {
       await fireEvent.changeText(view.getByLabelText('Add guests'), name);
@@ -258,7 +262,8 @@ describe('Start Round', () => {
     await press(view, 'button', /^Course/);
     await press(view, 'button', 'Quick Round, 18 holes');
     await waitFor(() => expect(nav).toHavePathname('/start-round'));
-    expect(view.getByText(/^Quick Round \w+ \d+$/)).toBeTruthy();
+    expect(view.getByText('18 holes • Pars not set')).toBeTruthy();
+    expect(await db.all('SELECT id FROM courses')).toHaveLength(0); // nothing is saved yet
     await press(view, 'button', /^Players/);
     await fireEvent.changeText(
       view.getByLabelText('Add guests'),
@@ -276,25 +281,69 @@ describe('Start Round', () => {
     ).toBeTruthy();
     await press(view, 'button', 'Start Round');
 
-    await press(view, 'button', 'JP, 4, Par');
+    await press(view, 'button', 'JP, 4');
     await view.findByText('JP: 4 on hole 1');
-    await press(view, 'button', /^Hole 1, Par 4/);
+    expect(view.getByText('4 strokes thru 1')).toBeTruthy();
     await press(view, 'button', 'Hole 1 is a par 5');
     expect(await view.findByText('Par 5')).toBeTruthy();
     expect(view.getByText('-1 thru 1')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Hole 1 is a par 5' })).toBeNull();
     await view.unmount();
 
     const [round] = await db.all<{ id: string }>('SELECT id FROM rounds');
     const again = await open(`/round/${round!.id}/score`);
     expect(await again.view.findByText('-1 thru 1')).toBeTruthy();
-    expect(await db.all('SELECT hole_number AS n, par FROM holes WHERE par <> 4')).toEqual([
+    expect(await db.all('SELECT hole_number AS n, par FROM holes WHERE par_is_guess = 0')).toEqual([
       { n: 1, par: 5 },
     ]);
+  });
 
-    // Once a round on it is finished, its pars can't rewrite the result.
-    await db.exec("UPDATE rounds SET status = 'COMPLETE'");
-    const [saved] = await courses.list();
-    await expect(courses.setPar(saved!.holes[0]!.id, 3)).rejects.toThrow('finished round');
+  it('asks for pars before a game that needs them, and saves them with the round', async () => {
+    const { view, nav } = await open('/start-round');
+    await press(view, 'button', /^Course/);
+    await press(view, 'button', 'Quick Round, 9 holes');
+    await press(view, 'button', /^Games/);
+    await press(view, 'checkbox', /^Modified Stableford/);
+    await press(view, 'button', 'Done');
+    expect(
+      await view.findByText('• Modified Stableford needs the par of every hole.'),
+    ).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Start Round' })).toBeDisabled();
+    await press(view, 'button', /^Pars: Needed for this game/);
+    await press(view, 'button', 'Hole 2, par 3');
+    await press(view, 'button', 'Set the Rest to Par 4');
+    await press(view, 'button', 'Save Pars');
+    await waitFor(() => expect(nav).toHavePathname('/start-round'));
+    expect(view.getByText('9 holes • Par 35')).toBeTruthy();
+    await press(view, 'button', 'Start Round');
+    expect(await view.findByText('Par 4')).toBeTruthy();
+  });
+
+  it('fills in a ready-made course, and offers it as a favorite next time', async () => {
+    const first = await open('/start-round/course');
+    await fireEvent.changeText(await first.view.findByLabelText('Course name'), 'moore');
+    expect(first.view.queryByRole('radio', { name: /Surrey/ })).toBeNull();
+    await press(
+      first.view,
+      'radio',
+      /^Moore Golf & Athletic Club, 18 holes • Par 72. Pars from the club/,
+    );
+    await first.view.unmount();
+
+    const { view } = await open('/start-round');
+    await press(view, 'button', /^Course/);
+    await press(view, 'radio', /^Moore/);
+    expect(await view.findByText('18 holes • Par 72')).toBeTruthy();
+    expect(await db.all('SELECT id FROM courses')).toHaveLength(0);
+    await press(view, 'button', 'Start Round');
+    await view.findByText('Par 5');
+    await view.unmount();
+
+    const next = await open('/start-round/course');
+    await press(next.view, 'button', 'Favorite Moore Golf & Athletic Club');
+    await waitFor(async () => expect((await courses.list())[0]!.isFavorite).toBe(true));
+    expect(next.view.getAllByRole('radio', { name: /^Moore/ })).toHaveLength(1);
+    expect(await db.all('SELECT catalog_key AS k FROM courses')).toEqual([{ k: 'moore' }]);
   });
 
   it('adds none of the names when one of them is already playing', async () => {
@@ -310,7 +359,8 @@ describe('Start Round', () => {
     const { view } = await open('/start-round');
     await press(view, 'button', /^Course: Choose a course/);
     expect(await view.findByText('Quick Round')).toBeTruthy();
-    expect(view.queryByRole('radio')).toBeNull();
+    expect(view.queryByRole('radio', { name: /practice|willow/i })).toBeNull();
+    expect(view.getAllByRole('radio')).toHaveLength(2); // only the ready-made ones
     await view.unmount();
     const play = await open('/play');
     expect(await play.view.findByText('Practice Round')).toBeTruthy(); // kept, but set apart

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useNetworkState } from 'expo-network';
 import { updatePracticeRound, isPracticeRound } from '@/dev/practiceRound';
+import { parOf, withPar } from '@/domains/courses/setup';
 import type { GameInstance } from '@/domains/games/types';
 import { awardsNeeded, buildGameStatus, type GameStatusLine } from '@/domains/games/status';
 import { canFinishRound } from '@/domains/rounds/finish';
@@ -36,7 +37,7 @@ import {
   loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
-import { ParLockedError } from '@/infrastructure/database/sqlite/repositories/courseRepository';
+import { ParsLockedError } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import {
   ChangedSinceError,
   saveRoundChanges,
@@ -248,21 +249,21 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       inOrder(async () => {
         const { context } = roundRef.current!;
         const hole = context.holes.find((h) => h.id === holeId);
-        if (!hole || hole.par === par) return;
+        if (!hole || parOf(hole) === par) return;
         try {
           await courses.setPar(holeId, par);
           commitRound({
             ...roundRef.current!,
             context: {
               ...context,
-              holes: context.holes.map((h) => (h.id === holeId ? { ...h, par } : h)),
+              holes: context.holes.map((h) => (h.id === holeId ? withPar(h, par) : h)),
             },
           });
           setSaveError(null);
           confirmHaptic();
         } catch (e) {
           setSaveError(
-            e instanceof ParLockedError
+            e instanceof ParsLockedError
               ? "A finished round used this course, so its pars can't change. Your scores are safe."
               : "The par wasn't changed. Your scores are safe on this phone. Please try again.",
           );

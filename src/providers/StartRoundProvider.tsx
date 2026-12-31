@@ -9,7 +9,17 @@ import {
   type ReactNode,
 } from 'react';
 import { isPracticeData } from '@/dev/practiceRound';
-import type { CourseDetails, NewCourseInput } from '@/domains/courses/setup';
+import { COURSE_CATALOG, type CatalogCourse } from '@/domains/courses/catalog';
+import {
+  buildCourse,
+  changeCourse,
+  findCourses,
+  noPars,
+  type CourseMatches,
+  type NewCourseInput,
+  type Par,
+  type SavedCourse,
+} from '@/domains/courses/setup';
 import { startableFactions, type FactionDetails } from '@/domains/factions/roster';
 import {
   buildRound,
@@ -48,7 +58,8 @@ export interface StartRoundReady {
   startedFrom: FactionDetails | null;
   /** Every group the round can count for. */
   factions: FactionDetails[];
-  courses: CourseDetails[];
+  /** Favorites, recent and ready-made courses that match what was typed. */
+  findCourses(typed: string): CourseMatches;
   /** Everyone who can be picked: the golfer, then the chosen group's roster, then other guests. */
   people: SetupPlayer[];
   games: PlayableGame[];
@@ -58,6 +69,12 @@ export interface StartRoundReady {
   change(update: (setup: RoundSetup) => RoundSetup): void;
   /** One name, or several with commas. Returns why nobody was added, or null once all were. */
   addGuests(names: string): string | null;
+  /** Picks a course nobody has entered: no pars, and without a name none is kept for later. */
+  quickRound(numberOfHoles: 9 | 18, name: string): void;
+  pickReadyMade(entry: CatalogCourse): void;
+  setFavorite(course: SavedCourse, isFavorite: boolean): Promise<void>;
+  /** Fills in the picked course's pars. Rejects, changing nothing, when they were not saved. */
+  setPars(pars: readonly Par[], name?: string): Promise<void>;
   /** Saves the course on this phone and picks it. Rejects when it was not saved. */
   addCourse(input: NewCourseInput): Promise<void>;
   /** Saves the round. Rejects, changing nothing, when it was not saved. */
@@ -72,7 +89,7 @@ interface Loaded {
   isRepeat: boolean;
   startedFrom: FactionDetails | null;
   factions: FactionDetails[];
-  courses: CourseDetails[];
+  courses: SavedCourse[];
   people: SetupPlayer[];
 }
 
@@ -172,11 +189,17 @@ export function StartRoundProvider({
     const rank = ({ key }: SetupPlayer) => (key === userId ? 0 : inGroup.has(key) ? 1 : 2);
     const people = [...loaded.people].sort((a, b) => rank(a) - rank(b));
     const validation = validateSetup(setup, registry);
+    const make = (input: NewCourseInput & { catalogKey?: string }) =>
+      buildCourse(input, { generateId, timezone: deviceTimezone() });
     return {
       status: 'ready',
       myKey: userId,
-      ...loaded,
+      setup,
       people,
+      isRepeat: loaded.isRepeat,
+      startedFrom: loaded.startedFrom,
+      factions,
+      findCourses: (typed) => findCourses(loaded.courses, COURSE_CATALOG, typed),
       games: playableGames(registry),
       registry,
       issues: validation.valid ? [] : validation.issues,
@@ -195,6 +218,47 @@ export function StartRoundProvider({
         setLoaded({ ...loaded, ...next });
         return null;
       },
+      // Neither is saved until the round starts, so changing your mind leaves nothing behind.
+      quickRound: (numberOfHoles, name) =>
+        change((s) => ({
+          ...s,
+          course: make({ name, numberOfHoles, pars: noPars(numberOfHoles) }),
+        })),
+      pickReadyMade: ({ key, name, pars }) =>
+        change((s) => ({
+          ...s,
+          course: make({ name, pars, catalogKey: key, numberOfHoles: pars.length === 9 ? 9 : 18 }),
+        })),
+      async setFavorite({ course }, isFavorite) {
+        await courses.setFavorite(course.id, isFavorite);
+        setLoaded(
+          (current) =>
+            current && {
+              ...current,
+              courses: current.courses.map((c) =>
+                c.course.id === course.id ? { ...c, isFavorite } : c,
+              ),
+            },
+        );
+      },
+      async setPars(pars, name) {
+        const { course } = setup;
+        if (!course) return;
+        const saved = loaded.courses.some((c) => c.course.id === course.course.id);
+        const next = saved
+          ? await courses.change(course.course.id, { pars, name, changedBy: userId })
+          : changeCourse(course, pars, name);
+        setLoaded(
+          (current) =>
+            current && {
+              ...current,
+              setup: { ...current.setup, course: next },
+              courses: current.courses.map((c) =>
+                c.course.id === next.course.id ? { ...c, ...next } : c,
+              ),
+            },
+        );
+      },
       async addCourse(input) {
         const saved = await courses.create({
           ...input,
@@ -206,7 +270,10 @@ export function StartRoundProvider({
             current && {
               ...current,
               courses: [...current.courses, saved],
-              setup: { ...current.setup, course: saved },
+              setup: {
+                ...current.setup,
+                course: { course: saved.course, holes: saved.holes },
+              },
             },
         );
       },

@@ -222,7 +222,10 @@ describe('Live Score screen', () => {
       ]);
     // The seeded course has 3 of its 9 holes; games need them all.
     for (let n = 4; n <= 9; n++)
-      await db.run(`INSERT INTO holes VALUES (?, 'c1', ?, 4)`, [`h${n}`, n]);
+      await db.run(`INSERT INTO holes (id, course_id, hole_number, par) VALUES (?, 'c1', ?, 4)`, [
+        `h${n}`,
+        n,
+      ]);
   };
   const picked = () =>
     db.all('SELECT kind, round_player_id AS p FROM hole_awards ORDER BY kind DESC');

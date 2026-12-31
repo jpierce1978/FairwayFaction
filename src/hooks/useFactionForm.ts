@@ -12,7 +12,7 @@ export interface FactionFormChoices {
   /** Every guest this golfer has added, those played with most recently first. */
   guests: SetupPlayer[];
   /** Set when the group is being made from a round. */
-  fromRound: { guests: SetupPlayer[]; courseId: CourseId } | null;
+  fromRound: { guests: SetupPlayer[]; courseId: CourseId | null } | null;
 }
 
 /** What can be picked while saving a group. Read once, so nothing moves under a golfer's thumb. */
@@ -38,7 +38,8 @@ export function useFactionForm(roundId: RoundId | null) {
           guests: context.players.flatMap((p) =>
             p.guestProfileId ? [guestPlayer(p.guestProfileId, p.displayNameSnapshot)] : [],
           ),
-          courseId: context.round.courseId,
+          // An unnamed Quick Round is nobody's home course.
+          courseId: context.course.isQuick ? null : context.round.courseId,
         },
       };
     };

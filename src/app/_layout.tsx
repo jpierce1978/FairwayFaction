@@ -54,6 +54,7 @@ function RootNavigator() {
           name="round-check/[roundId]"
           options={{ headerShown: true, title: 'Round Check' }}
         />
+        <Stack.Screen name="round-pars/[roundId]" options={{ headerShown: true, title: 'Pars' }} />
         <Stack.Screen
           name="round-results/[roundId]"
           options={{ headerShown: true, title: 'Results' }}
