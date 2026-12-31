@@ -4,9 +4,8 @@ import type { RoundPlayer } from '@/domains/rounds/types';
 import type { RoundContext } from '@/games/core/types';
 import type { HoleId, RoundPlayerId } from '@/types/ids';
 import { canScorePlayer, isRoundOpenForScoring, type Scorer } from './access';
-import { findAward, type AwardKey, type HoleAward } from './awards';
+import { findAward, type AwardKey } from './awards';
 import { puttChoices, type PuttTracking } from './putts';
-import type { ScoreEvent } from './types';
 import { MAX_GROSS_SCORE, MIN_GROSS_SCORE } from './validation';
 
 /**
@@ -319,27 +318,4 @@ export function buildScoreEntry(
       g.awards.every((a) => findAward(context.awards, a.key) !== undefined),
     ),
   };
-}
-
-/** The context after a committed write; `saved` is null when the score was cleared. */
-export function applyScore(
-  context: RoundContext,
-  key: { roundPlayerId: RoundPlayerId; holeId: HoleId },
-  saved: ScoreEvent | null,
-): RoundContext {
-  const others = context.scores.filter(
-    (s) => !(s.roundPlayerId === key.roundPlayerId && s.holeId === key.holeId),
-  );
-  return { ...context, scores: saved ? [...others, saved] : others };
-}
-
-/** The context after a committed award change; `saved` is null when it was cleared. */
-export function applyAward(
-  context: RoundContext,
-  key: AwardKey,
-  saved: HoleAward | null,
-): RoundContext {
-  const old = findAward(context.awards, key);
-  const others = context.awards.filter((a) => a !== old);
-  return { ...context, awards: saved ? [...others, saved] : others };
 }

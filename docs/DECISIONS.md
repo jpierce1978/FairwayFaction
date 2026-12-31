@@ -363,6 +363,14 @@ every change to storage that only the signed-in viewer can read. Opening takes t
 checked. A copy changed in another window is never overwritten. It is for testing: opening the page needs a signal, an open page does not.
 Phones with the installed app keep using expo-sqlite.
 
+**D-79 · Taps, voice and undo share one set of actions.**
+`domains/scoring/actions.ts` turns what a golfer wants (enter, clear, putts, points, or a confirmed command) into a `RoundAction`: the
+changes, and the words for saved, not saved and undone. `saveRoundChanges` is the only way the app saves one. So a tap now gets the same
+checks as a spoken command: who may score is read again from the saved round (this replaces the exception in D-71), and a score that changed
+since it was shown is never overwritten. `tests/roundActions.test.ts` plays whole rounds both ways and expects the same scores, standings
+and results. A new way in, such as a native recognizer or a widget, should build a `RoundAction` and never call the repositories itself.
+Starting, finishing and reopening a round keep their own single entry points in `RoundRepository`, which already check again when saving.
+
 ## Course setup
 
 **D-120 · A par nobody has set is marked as unset, not saved as a 4.**
