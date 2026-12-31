@@ -274,3 +274,39 @@ undo could not take a stat away.
 
 **D-66 · Putting statistics use only the holes where putts were entered.**
 Putts per 18 holes needs a full 18-hole card with putts on every hole (D-46). The other numbers say how many holes they come from.
+
+## Bogey, the voice golf assistant
+
+"Bogey" here is the assistant inside the app, not the collaborator of the same name on GitHub.
+
+**D-67 · Bogey reads words with fixed rules on the phone, never with an AI service.**
+`domains/voice` turns text into scores, putts, points, players and teams. The same words always mean the same thing, it works without a
+signal, and it costs nothing. It knows the round's own names, holes and teams, which is most of what makes golf speech hard. It never
+calculates a game: it only fills in the same scores a tap would, and the engines do the rest.
+
+**D-68 · The first version listens through the phone keyboard's microphone.**
+A custom speech recognizer needs native code, which Expo Go does not have. An iPhone development build made from a Windows PC needs the
+paid Apple Developer Program, so that step waits for the owner's approval. Keyboard dictation works in Expo Go today and is only text to
+us, so a native recognizer can feed the same reader later. The text field is left uncontrolled so that dictation is not interrupted.
+
+**D-69 · Bogey asks instead of guessing, and any open question blocks saving.**
+An unknown name, a name that fits two people, two scores for one player, a player without a score, or a score whose hole is unclear all stop
+Save. A name that only sounds right ("Lia" for Leah) is used, and the preview says so. "No", "actually" and "make that" correct what was
+just said.
+
+**D-70 · A spoken command is previewed, then saved whole or not at all.**
+Every line shows the hole, the new score and what it replaces. `saveRoundChanges` writes everything in one transaction and compares each
+score with the one the preview showed; if any changed in between, nothing is saved and the golfer looks again. A repeated command or a
+second tap therefore adds nothing. One Undo takes back the whole command.
+
+**D-71 · Who may score is checked again inside the save.**
+The preview refuses players this person may not score, and `saveRoundChanges` repeats the check from the saved round, so no caller can skip
+it. Tapped scores keep their existing check. The cloud rules (RLS) are unchanged.
+
+**D-72 · A team gets a score only through its players.**
+"Team 2 all par" gives each player on it a par. "Team 2 four" is refused, because every game built so far reads individual scores and guessing
+whose ball it was would corrupt them. One score per team arrives with a scramble format.
+
+**D-73 · Voice setup picks from people already on the phone.**
+It places, adds, removes and swaps the golfer and their guests. A new name is never created from speech, since a misheard name would become
+a second person in the statistics (D-49).

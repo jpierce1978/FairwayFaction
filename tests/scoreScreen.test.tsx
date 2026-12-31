@@ -213,6 +213,57 @@ describe('Live Score screen', () => {
     expect(view.getByText('2. JP: 5, +1 thru 1')).toBeTruthy();
   });
 
+  const tell = async (view: View_, text: string) => {
+    await press(view, 'Tell Bogey');
+    await fireEvent.changeText(view.getByLabelText('What happened'), text);
+  };
+
+  it('takes a spoken command for several players, once it is confirmed, and undoes it whole', async () => {
+    await addGames();
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4, Paul bogey, bingo to Paul');
+    expect(view.getByText('Hole 1: 5 (Bogey)')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([]);
+    const save = button(view, 'Save');
+    await fireEvent.press(save);
+    await fireEvent.press(save);
+    expect(await view.findByText('3 changes saved')).toBeTruthy();
+    expect((await savedScores(db)).map((s) => s.g)).toEqual([4, 5]);
+    expect(await db.all('SELECT id FROM local_mutations')).toHaveLength(3);
+    expect(view.getByText('JP leads (4, E thru 1)')).toBeTruthy(); // the same engine as tapping
+    await press(view, 'Undo');
+    expect(await view.findByText('Those changes were undone')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([]);
+    expect(await picked()).toEqual([]);
+  });
+
+  it('will not save what it did not understand', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4, Mike 5');
+    expect(view.getByText(/don't know who "mike" is/)).toBeTruthy();
+    expect(button(view, 'Save')).toBeDisabled();
+    await fireEvent.changeText(view.getByLabelText('What happened'), 'JP 4, Paul 5');
+    expect(button(view, 'Save')).toBeEnabled();
+    await press(view, 'Cancel');
+    expect(button(view, 'JP, 4, Par')).not.toBeSelected();
+    expect(await savedScores(db)).toEqual([]);
+  });
+
+  it('keeps the words and says so when saving fails', async () => {
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4, Paul 5');
+    await db.exec('ALTER TABLE local_mutations RENAME TO broken');
+    await press(view, 'Save');
+    expect(await view.findByText('Nothing was saved. Please try again.')).toBeTruthy();
+    expect(await savedScores(db)).toEqual([]);
+    await db.exec('ALTER TABLE broken RENAME TO local_mutations');
+    await press(view, 'Save');
+    expect(await view.findByText('2 changes saved')).toBeTruthy();
+  });
+
   it('changes, removes and undoes a point like a score', async () => {
     await addGames();
     const { view } = await open();

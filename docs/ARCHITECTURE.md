@@ -131,6 +131,12 @@ GameModule<TConfig, TState, TResult> {
 - UI/services ask `can(caps, 'round.edit')`; no `role === 'ADMIN'` checks. Server-side enforcement is RLS (§5).
 - Entitlements (paid features) are a separate seam (`EntitlementService`); RevenueCat is not integrated.
 
+### Bogey (voice)
+
+`domains/voice` is pure: `scoreCommand` reads words, `scorePlan` turns them into a preview and a list of `RoundChange`s, and
+`setupCommand` does the same for a `RoundSetup`. `repositories/roundChanges.ts` saves a list in one transaction after checking permission
+and that nothing changed since the preview. `components/bogey/BogeyPanel` is the only UI, and takes text from any source (DECISIONS D-67 to D-73).
+
 ## 8. App shell and auth
 
 - `ServicesProvider` opens SQLite, runs migrations, builds services, and shows loading/error states before anything else renders.
@@ -151,6 +157,9 @@ GameModule<TConfig, TState, TResult> {
 | `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation                 |
 | `scoreEntry`         | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                      |
 | `scoreScreen`        | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                       |
+| `scoreCommand`       | known sentences → scores, putts, points, holes and corrections, and what Bogey must ask about                  |
+| `scorePlan`          | Bogey's preview, saving whole or not at all, duplicates, changed scores, who may score, undo                   |
+| `setupCommand`       | known sentences → players, teams, groups and swaps                                                             |
 | `startRound`         | setup rules, teams and groups, saving a round whole or not at all, repeating the last round                    |
 | `startRoundFlow`     | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                      |
 | `finishRound`        | Round Check items, results, saving once, rollback, refusing unseen changes, reopening, score lock              |

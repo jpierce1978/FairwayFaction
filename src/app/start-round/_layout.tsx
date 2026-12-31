@@ -22,6 +22,7 @@ export default function StartRoundLayout() {
         <Stack.Screen name="groups" options={{ title: 'Playing Groups' }} />
         <Stack.Screen name="games" options={{ title: 'Games' }} />
         <Stack.Screen name="teams" options={{ title: 'Teams' }} />
+        <Stack.Screen name="bogey" options={{ title: 'Bogey' }} />
       </Stack>
     </StartRoundProvider>
   );

@@ -18,13 +18,19 @@ import {
   type ScoringGroup,
 } from '@/domains/scoring/entry';
 import { formatPutts, type PuttTracking } from '@/domains/scoring/putts';
+import { reverseChanges, type RoundChange } from '@/domains/scoring/changes';
 import type { ScoreEvent } from '@/domains/scoring/types';
+import { planScoreCommand, type PlanInput, type ScorePlan } from '@/domains/voice/scorePlan';
 import type { RoundContext } from '@/games/core/types';
 import {
   loadFactionRole,
   loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
+import {
+  ChangedSinceError,
+  saveRoundChanges,
+} from '@/infrastructure/database/sqlite/repositories/roundChanges';
 import { loadPuttTracking, savePuttTracking } from '@/infrastructure/database/sqlite/puttTracking';
 import { useAuth } from '@/providers/AuthProvider';
 import { useServices } from '@/providers/ServicesProvider';
@@ -49,7 +55,8 @@ type UndoStep =
       /** What the golfer is told once it is back. */
       undone: (where: Where) => string;
     }
-  | { kind: 'award'; key: AwardKey; label: string; previous: HoleAward | null };
+  | { kind: 'award'; key: AwardKey; label: string; previous: HoleAward | null }
+  | { kind: 'command'; changes: readonly RoundChange[] };
 
 export interface ScoreEntryReady {
   status: 'ready';
@@ -73,6 +80,10 @@ export interface ScoreEntryReady {
   trackPutts(value: PuttTracking): void;
   /** Null records that nobody earned it. Picking the same answer again removes it. */
   pickAward(key: AwardKey, label: string, playerId: RoundPlayerId | null): void;
+  /** What a spoken command would change. Saves nothing. */
+  previewCommand(text: string): ScorePlan;
+  /** Saves everything in the plan, or nothing. A plan is saved at most once. */
+  saveCommand(plan: ScorePlan): Promise<CommandOutcome>;
   undo(): void;
   goToHole(holeId: HoleId): void;
   selectGroup(key: string): void;
@@ -81,6 +92,9 @@ export interface ScoreEntryReady {
   /** Opens the hole and group where this player's score is entered. */
   openPlayerHole(playerId: RoundPlayerId, holeId: HoleId): void;
 }
+
+/** `changed`: a score was edited after the preview, so it has to be looked at again. */
+export type CommandOutcome = 'saved' | 'changed' | 'failed';
 
 export type ScoreEntryState =
   | { status: 'loading' | 'notFound' | 'empty' }
@@ -379,13 +393,68 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     [inOrder, userId, writeAward],
   );
 
+  const planInput = useMemo((): PlanInput | null => {
+    if (!round || !holeId) return null;
+    const { context, scorer, instances } = round;
+    const groups = scoringGroups(context, scorer);
+    const group = groups.find((g) => g.key === groupKey) ?? defaultGroup(groups);
+    return group
+      ? { context, scorer, group, holeId, awards: awardsNeeded(registry, instances) }
+      : null;
+  }, [groupKey, holeId, registry, round]);
+
+  const savedPlans = useRef(new WeakSet<ScorePlan>());
+  const saveCommand = useCallback(
+    (plan: ScorePlan) =>
+      new Promise<CommandOutcome>((resolve) => {
+        inOrder(async () => {
+          // A second tap on Save while the first is running saves nothing more.
+          if (savedPlans.current.has(plan)) return resolve('saved');
+          if (!userId || !plan.canSave) return resolve('failed');
+          try {
+            const context = await saveRoundChanges(
+              { db, scores, awards },
+              { roundId, userId, changes: plan.changes },
+            );
+            savedPlans.current.add(plan);
+            commitRound({ ...roundRef.current!, context });
+            commitUndo([...undoRef.current, { kind: 'command', changes: plan.changes }]);
+            const [only] = plan.lines;
+            setLastSaved(
+              plan.changes.length === 1 && plan.lines.length === 1
+                ? `${only!.title}, ${only!.detail}`
+                : `${plan.changes.length} changes saved`,
+            );
+            setSaveError(null);
+            confirmHaptic();
+            resolve('saved');
+          } catch (e) {
+            if (e instanceof ChangedSinceError) {
+              const context = await loadRoundContext(db, roundId).catch(() => null);
+              if (context) commitRound({ ...roundRef.current!, context });
+              resolve('changed');
+            } else resolve('failed');
+          }
+        });
+      }),
+    [awards, commitRound, commitUndo, db, inOrder, roundId, scores, userId],
+  );
+
   const undo = useCallback(() => {
     if (!userId) return;
     inOrder(async () => {
       const step = undoRef.current.at(-1);
       if (!step) return;
       let undone: boolean;
-      if (step.kind === 'award') {
+      if (step.kind === 'command') {
+        undone = await settle(
+          { saved: 'Those changes were undone', failed: "Undo didn't work." },
+          saveRoundChanges(
+            { db, scores, awards },
+            { roundId, userId, changes: reverseChanges(step.changes), checkUnchanged: false },
+          ),
+        );
+      } else if (step.kind === 'award') {
         undone = await writeAward(step.key, step.label, step.previous?.roundPlayerId);
       } else {
         const { previous, roundPlayerId, holeId: atHole } = step;
@@ -411,7 +480,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
       }
       if (undone) commitUndo(undoRef.current.slice(0, -1));
     });
-  }, [commitUndo, inOrder, roundId, scores, userId, write, writeAward]);
+  }, [awards, commitUndo, db, inOrder, roundId, scores, settle, userId, write, writeAward]);
 
   const selectGroup = useCallback((key: string) => {
     const current = roundRef.current;
@@ -469,7 +538,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
 
   if (load === 'error') return { status: 'error', retry };
   if (load !== 'ready') return { status: load };
-  if (!view) return { status: 'empty' };
+  if (!view || !planInput) return { status: 'empty' };
   return {
     status: 'ready',
     ...view,
@@ -485,6 +554,8 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     puttTracking,
     trackPutts,
     pickAward,
+    previewCommand: (text) => planScoreCommand(text, planInput),
+    saveCommand,
     undo,
     goToHole: setHoleId,
     selectGroup,
