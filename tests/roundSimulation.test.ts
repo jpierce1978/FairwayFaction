@@ -1,15 +1,8 @@
-import { buildRoundCheck, buildRoundResults, openMessages } from '@/domains/rounds/finish';
+import { buildRoundCheck, buildRoundResults } from '@/domains/rounds/finish';
 import { validateSetup } from '@/domains/rounds/setup';
 import { AWARD_KINDS } from '@/domains/scoring/awards';
 import { buildPersonStats, headToHead } from '@/domains/statistics/statistics';
-import { calculateGames } from '@/games';
-import type { CompetitionState } from '@/games/core/competitions';
-import {
-  loadGameInstances,
-  loadRoundContext,
-} from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
 import { InvalidScoreError } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
-import type { NewRound } from '@/domains/rounds/setup';
 import { USER } from './helpers/fixtures';
 import {
   strokePlay,
@@ -20,80 +13,22 @@ import {
 import { HAND_AWARDS, HAND_CARDS } from './helpers/handRound';
 import { PARS } from './helpers/scoring';
 import {
-  asPaper,
+  appResults,
+  enter,
+  finish,
+  idOf,
   makeCourse,
   NAMES,
   openPhone,
   paperSides,
+  readBack,
   PAPER_GAMES,
   registry,
   seeded,
   setUp,
   startRound,
-  type Phone,
   type Random,
 } from './helpers/simulation';
-
-const idOf = (round: NewRound, name: string) =>
-  round.context.players.find((p) => p.displayNameSnapshot === name)!.id;
-
-/** Enters a whole paper round through the app's own saving code, hole by hole. */
-async function enter(phone: Phone, round: NewRound, paper: PaperRound, putts?: Random) {
-  const { holes, players } = round.context;
-  const roundId = round.context.round.id;
-  for (const [i, hole] of holes.entries()) {
-    for (const [name, card] of Object.entries(paper.cards)) {
-      const grossScore = card[i]!;
-      if (grossScore === null) continue;
-      await phone.scores.recordScore({
-        roundId,
-        roundPlayerId: idOf(round, name),
-        holeId: hole.id,
-        grossScore,
-        ...(putts ? { putts: putts.below(grossScore) } : {}),
-        updatedBy: USER,
-      });
-    }
-    for (const [g, names] of paper.groups.entries())
-      for (const kind of AWARD_KINDS) {
-        const name = paper.awards[g]?.[i]?.[kind];
-        if (name === undefined) continue;
-        await phone.awards.recordAward({
-          roundId,
-          holeId: hole.id,
-          kind,
-          scoringGroupId: players.find((p) => p.displayNameSnapshot === names[0])!.scoringGroupId,
-          roundPlayerId: name === null ? null : idOf(round, name),
-          updatedBy: USER,
-        });
-      }
-  }
-}
-
-async function readBack(phone: Phone, round: NewRound) {
-  const roundId = round.context.round.id;
-  const context = (await loadRoundContext(phone.db, roundId))!;
-  const instances = await loadGameInstances(phone.db, roundId);
-  return { roundId, context, instances };
-}
-
-async function finish(phone: Phone, round: NewRound) {
-  const { roundId, context, instances } = await readBack(phone, round);
-  const check = buildRoundCheck(registry, context, instances);
-  await phone.rounds.finishRound(roundId, USER, openMessages(check));
-  return check;
-}
-
-async function appResults(phone: Phone, round: NewRound) {
-  const { context, instances } = await readBack(phone, round);
-  return Object.fromEntries(
-    calculateGames(registry, context, instances).map((outcome, i) => {
-      expect(outcome.status).toBe('OK');
-      const { competitions } = outcome.state as { competitions: CompetitionState[] };
-      return [instances[i]!.gameDefinitionKey, competitions.map(asPaper)];
-    }),
-  );
-}
 
 describe('a foursome worked out by hand', () => {
   const play = async (games: string[]) => {
