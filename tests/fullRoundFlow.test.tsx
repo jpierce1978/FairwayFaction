@@ -87,12 +87,12 @@ it('18 holes tapped in by a foursome, offline, with the app closed at the turn',
     'Ann wins (74, +2)',
     'Ann wins (32 pts)',
     'Ann wins (26 pts)',
-    'Front #1: Team 1 wins on the last 6 holes (36, E)',
-    'Front #2: Team 2 wins (43, +7)',
-    'Back #1: Team 2 wins (34, -2)',
-    'Back #2: Team 2 wins on the last 6 holes (43, +7)',
+    'Team 1 wins on the last 6 holes (36, E)',
+    'Team 2 wins (43, +7)',
+    'Team 2 wins (34, -2)',
+    'Team 2 wins on the last 6 holes (43, +7)',
   ])
-    expect(view.getByText(text)).toBeTruthy();
+    expect(view.getAllByText(text)).not.toHaveLength(0);
 
   await view.unmount();
   await mockServices.db.close();
@@ -181,6 +181,24 @@ describe.each([9, 18])('today: %i holes of Stroke Play, Bingo Bango Bongo and pu
         await press(
           `${POINTS[kind as keyof typeof POINTS]}, ${hole === 3 && kind === 'FIRST_IN_HOLE' ? 'JP' : (name ?? 'Nobody')}`,
         );
+      if (hole === 4) {
+        // Live standings after four holes, before Leah's forgotten one, added up on paper.
+        await press(/^Games/);
+        for (const row of [
+          '1. Ann, 15 (-1), Thru 4',
+          'Tied 2. JP, 18 (+2), Thru 4',
+          'Tied 2. Paul, 18 (+2), Thru 4',
+          '4. Leah, 20 (+4), Thru 4',
+          '1. Ann, 5 pts, Thru 4, Bingo 2 • Bango 0 • Bongo 3',
+          '2. Paul, 4 pts, Thru 4, Bingo 0 • Bango 4 • Bongo 0',
+          '3. JP, 3 pts, Thru 4, Bingo 2 • Bango 0 • Bongo 1',
+          'Tied 1. JP, 7 putts, 4 holes, 1.8 a hole • One-putts 1 • Three-putts or more 0',
+          'Tied 1. Ann, 7 putts, 4 holes, 1.8 a hole • One-putts 1 • Three-putts or more 0',
+          '4. Paul, 10 putts, 4 holes, 2.5 a hole • One-putts 0 • Three-putts or more 2',
+        ])
+          expect(await view.findByLabelText(row)).toBeTruthy();
+        await press(/^Score/);
+      }
       if (hole < length) await press(/^Next Hole/);
     }
     expect(view.queryByRole('button', { name: 'Finish Round' })).toBeNull();
@@ -200,9 +218,9 @@ describe.each([9, 18])('today: %i holes of Stroke Play, Bingo Bango Bongo and pu
     await press('Finish Round');
     await view.findByText('ROUND COMPLETE');
     for (const text of [...Object.values(expected.scores), expected.stroke, expected.bingo])
-      expect(view.getByText(text)).toBeTruthy();
+      expect(view.getAllByText(text)).not.toHaveLength(0);
     for (const putts of Object.values(expected.putts))
-      expect(view.getByText(`${putts} putts`)).toBeTruthy();
+      expect(view.getAllByText(`${putts} putts`)).not.toHaveLength(0);
 
     // One restart later it is all still there, and statistics agree.
     await view.unmount();
@@ -211,7 +229,7 @@ describe.each([9, 18])('today: %i holes of Stroke Play, Bingo Bango Bongo and pu
     view = await renderRouter(routes, {
       initialUrl: `/round-results/${round.context.round.id}`,
     });
-    await waitFor(() => expect(view.getByText(expected.bingo)).toBeTruthy());
+    await waitFor(() => expect(view.getAllByText(expected.bingo)).not.toHaveLength(0));
     const history = await mockServices.statistics.loadRounds(USER);
     const jp = buildPersonStats(history, USER)!;
     expect(jp.putting).toMatchObject({
