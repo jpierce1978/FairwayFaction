@@ -15,6 +15,7 @@ export interface GreenPoints {
 }
 
 export interface MappedCourse {
+  /** The same key as in catalog.ts. */
   key: string;
   name: string;
   /** What golfers type when they add this course. */
@@ -95,17 +96,18 @@ export const MAPPED_COURSES: readonly MappedCourse[] = [
 /** Stored when the golfer says the map points are not for this course. */
 export const NO_MAP = 'none';
 
-type Played = Readonly<{ name: string; numberOfHoles: number }>;
+type Played = Readonly<{ name: string; numberOfHoles: number; catalogKey?: string }>;
 
 const fits = (course: Played, mapped: MappedCourse) =>
   course.numberOfHoles === mapped.greens.length;
 
-/** What the golfer chose for this course, or else the mapped course its name matches. */
+/** What the golfer chose for this course, or else the ready-made course it is, or else its name. */
 export function mappedCourseFor(course: Played, choice: string | null): MappedCourse | null {
+  const key = choice ?? course.catalogKey;
   const name = course.name.trim().toLowerCase().replace(/\s+/g, ' ');
   return (
     MAPPED_COURSES.find(
-      (m) => fits(course, m) && (choice === null ? m.matches.test(name) : m.key === choice),
+      (m) => fits(course, m) && (key === undefined ? m.matches.test(name) : m.key === key),
     ) ?? null
   );
 }

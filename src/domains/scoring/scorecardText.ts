@@ -1,3 +1,4 @@
+import { parOf } from '@/domains/courses/setup';
 import type { RoundContext } from '@/games/core/types';
 import { formatPutts } from './putts';
 
@@ -21,5 +22,9 @@ export function scorecardText(context: RoundContext): string {
         .join(' '),
     ].join('\n');
   });
-  return [context.course.name, `Par: ${holes.map((h) => h.par).join(' ')}`, ...cards].join('\n\n');
+  return [
+    context.course.name,
+    `Par: ${holes.map((h) => parOf(h) ?? '?').join(' ')}`,
+    ...cards,
+  ].join('\n\n');
 }

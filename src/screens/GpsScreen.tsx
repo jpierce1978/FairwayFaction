@@ -103,7 +103,7 @@ function HoleGps({
           <Text variant="title" accessibilityRole="header">
             Hole {hole.holeNumber}
           </Text>
-          <Text variant="label">Par {hole.par}</Text>
+          <Text variant="label">{hole.parIsGuess ? 'Par not set' : `Par ${hole.par}`}</Text>
         </View>
         <HoleStep direction="forward" to={next} onPress={() => onGoToHole(next.id)} />
       </View>

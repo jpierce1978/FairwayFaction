@@ -84,8 +84,17 @@ function PersonStatsView({
       ) : (
         stats.lengths.map((length) => <LengthCard key={length.courseHoles} stats={length} />)
       )}
-      <ScoringCard scoring={stats.scoring} />
-      <ByParCard stats={stats} />
+      {stats.scoring.length > 0 ? (
+        <>
+          <ScoringCard scoring={stats.scoring} />
+          <ByParCard stats={stats} />
+        </>
+      ) : null}
+      {stats.holesWithoutPar > 0 ? (
+        <Text tone="muted">
+          {`${stats.holesWithoutPar === 1 ? '1 hole has' : `${stats.holesWithoutPar} holes have`} no par set, so ${stats.holesWithoutPar === 1 ? "it isn't" : "they aren't"} compared with par. Open a round below to set its pars.`}
+        </Text>
+      ) : null}
       {stats.putting ? <PuttingCard putting={stats.putting} /> : null}
       <WinsCard stats={stats} />
       <RecentCard stats={stats} />
@@ -157,14 +166,23 @@ function LengthCard({ stats }: { stats: LengthStats }) {
       <CardTitle>{`${stats.courseHoles}-HOLE ROUNDS`}</CardTitle>
       <View accessible className="flex-row flex-wrap items-baseline gap-x-2">
         <Text variant="display">{formatAverage(stats.averageGross)}</Text>
-        <Text tone="muted">{`average, ${formatAverageToPar(stats.averageToPar)} to par`}</Text>
+        <Text tone="muted">
+          {stats.averageToPar === null
+            ? 'average'
+            : `average, ${formatAverageToPar(stats.averageToPar)} to par`}
+        </Text>
       </View>
+      {stats.averageToPar !== null && stats.toParRounds < stats.rounds ? (
+        <Text variant="caption" tone="muted">
+          {`To par from the ${stats.toParRounds === 1 ? 'round' : `${stats.toParRounds} rounds`} with every par set`}
+        </Text>
+      ) : null}
       <Line label="Full rounds" value={`${stats.rounds}`} />
       <Line label="Best" value={describeCard(best)} />
       <Text variant="caption" tone="muted">
         {`${best.round.courseName}, ${longDate(best.round.playedAt)}`}
       </Text>
-      {stats.recentToPar === null ? null : (
+      {stats.recentToPar === null || stats.averageToPar === null ? null : (
         <Text>
           {`Last ${RECENT_ROUNDS} rounds: ${formatAverageToPar(stats.recentToPar)}, ${describeTrend(stats.recentToPar, stats.averageToPar)}`}
         </Text>

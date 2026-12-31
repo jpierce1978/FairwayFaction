@@ -4,8 +4,8 @@ import type { Migration } from '../migrator';
  * Greens, bunkers and other spots a golfer marked by standing on them. They belong to the
  * course, so every later round there has them. Positions stay on this phone (D-93).
  */
-export const migration003: Migration = {
-  id: 3,
+export const migration004: Migration = {
+  id: 4,
   name: 'course_points',
   sql: `
 CREATE TABLE course_points (

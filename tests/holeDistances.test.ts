@@ -5,6 +5,7 @@ import {
   MAPPED_COURSES,
   NO_MAP,
 } from '@/domains/courses/mappedGreens';
+import { COURSE_CATALOG } from '@/domains/courses/catalog';
 import { distanceBetween, distanceMeters, type LocationFix } from '@/domains/courses/gps';
 import { HOLE_1 } from './helpers/fixtures';
 
@@ -114,6 +115,14 @@ describe('courses with open map data', () => {
     ['Test Course', 18, undefined],
   ])('%s with %i holes', (name, numberOfHoles, key) => {
     expect(mappedCourseFor({ name, numberOfHoles }, null)?.key).toBe(key);
+  });
+
+  it('has the greens of every ready-made course, whatever it is called', () => {
+    for (const { key, pars } of COURSE_CATALOG) {
+      const course = { name: 'Renamed', numberOfHoles: pars.length, catalogKey: key };
+      expect(mappedCourseFor(course, null)?.key).toBe(key);
+      expect(mappedCourseFor(course, NO_MAP)).toBeNull();
+    }
   });
 
   it('a golfer’s own choice wins over the name', () => {

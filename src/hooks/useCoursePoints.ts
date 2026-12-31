@@ -21,19 +21,19 @@ export function useCoursePoints(course: Course) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [lastSaved, setLastSaved] = useState<Saved | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const { id, name, numberOfHoles } = course;
+  const { id, name, numberOfHoles, catalogKey } = course;
 
   const load = useCallback(async () => {
     try {
       const points = await coursePoints.list(id);
       const choice = await coursePoints.mapChoice(id);
       setMarked(points);
-      setMapped(mappedCourseFor({ name, numberOfHoles }, choice));
+      setMapped(mappedCourseFor({ name, numberOfHoles, catalogKey }, choice));
       setStatus('ready');
     } catch {
       setStatus('error');
     }
-  }, [coursePoints, id, name, numberOfHoles]);
+  }, [catalogKey, coursePoints, id, name, numberOfHoles]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- every update follows a database read

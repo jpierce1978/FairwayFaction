@@ -221,6 +221,13 @@ describe('GPS tab', () => {
     expect(view.getByText(/OpenStreetMap contributors/)).toBeTruthy();
   });
 
+  it('never shows a guessed par as fact', async () => {
+    await db.run('UPDATE holes SET par_is_guess = 1');
+    const view = await open();
+    expect(await view.findByText('Par not set')).toBeTruthy();
+    expect(view.queryByText('Par 4')).toBeNull();
+  });
+
   it('offers mapped greens to a course typed in under another name, and can stop using them', async () => {
     await playEighteen('My home course');
     const view = await open();

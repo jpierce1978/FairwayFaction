@@ -9,6 +9,7 @@ import {
   loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
+import { loadParsLocked } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { useAuth } from '@/providers/AuthProvider';
 import { useServices } from '@/providers/ServicesProvider';
 import type { RoundId } from '@/types/ids';
@@ -19,6 +20,8 @@ export interface LoadedRound {
   /** Development practice rounds never sync, so they are never finished either. */
   isPractice: boolean;
   canFinish: boolean;
+  /** A finished round used this course's pars. Unset ones can still be filled in. */
+  parsLocked: boolean;
 }
 
 export type RoundState =
@@ -40,6 +43,7 @@ export function useRound(roundId: RoundId): RoundState {
       try {
         const context = await loadRoundContext(db, roundId);
         const instances = await loadGameInstances(db, roundId);
+        const parsLocked = context !== null && (await loadParsLocked(db, context.course.id));
         const role = await loadFactionRole(db, context?.round.factionId ?? null, userId);
         if (!active) return;
         const isPractice = isPracticeRound(roundId);
@@ -49,6 +53,7 @@ export function useRound(roundId: RoundId): RoundState {
             context,
             instances,
             isPractice,
+            parsLocked,
             canFinish: !isPractice && canFinishRound(context.round, userId, role),
           },
         );

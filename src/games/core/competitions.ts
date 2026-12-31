@@ -172,6 +172,8 @@ export interface Standing {
   /** Strokes or points over the holes played so far. */
   total: number;
   rankValue: number;
+  /** Set when a hole played has no par yet: `rankValue` still orders by strokes, but is not a score to par. */
+  parUnknown?: true;
   /** Shared by equal scores (1, 1, 3). Null until a hole is finished. A tiebreak does not change it. */
   position: number | null;
 }
@@ -199,12 +201,14 @@ export interface CompetitionInput {
   entrants: readonly Entrant[];
 }
 
+type ScoreText = (standing: Pick<Standing, 'total' | 'rankValue' | 'parUnknown'>) => string;
+
 export interface ScoringStyle {
   best: 'LOWEST' | 'HIGHEST';
   /** Text for a score, e.g. "72 (E)" or "38 pts". */
-  format: (total: number, rankValue: number) => string;
+  format: ScoreText;
   /** The same score standing alone in a leaderboard, e.g. "72 (E)". */
-  board: (total: number, rankValue: number) => string;
+  board: ScoreText;
 }
 
 export function formatToPar(toPar: number): string {
@@ -214,11 +218,13 @@ export function formatToPar(toPar: number): string {
 
 export const STROKES: ScoringStyle = {
   best: 'LOWEST',
-  format: (total, toPar) => `${total}, ${formatToPar(toPar)}`,
-  board: (total, toPar) => `${total} (${formatToPar(toPar)})`,
+  format: ({ total, rankValue, parUnknown }) =>
+    parUnknown ? `${total}` : `${total}, ${formatToPar(rankValue)}`,
+  board: ({ total, rankValue, parUnknown }) =>
+    parUnknown ? `${total}` : `${total} (${formatToPar(rankValue)})`,
 };
 
-const points = (total: number) => `${total} ${Math.abs(total) === 1 ? 'pt' : 'pts'}`;
+const points: ScoreText = ({ total }) => `${total} ${Math.abs(total) === 1 ? 'pt' : 'pts'}`;
 export const POINTS: ScoringStyle = { best: 'HIGHEST', format: points, board: points };
 
 function sumRank(entrant: Entrant, holes: readonly Hole[]): number {
@@ -252,12 +258,14 @@ export function scoreCompetition(
 
   const totals = entrants.map((entrant) => {
     const played = holes.map((h) => entrant.onHole(h)).filter((v) => v !== null);
+    const parUnknown = holes.some((h) => h.parIsGuess && entrant.onHole(h) !== null);
     return {
       entrantId: entrant.id,
       name: entrant.name,
       holesPlayed: played.length,
       total: played.reduce((sum, v) => sum + v.value, 0),
       rankValue: played.reduce((sum, v) => sum + v.rank, 0),
+      ...(parUnknown ? { parUnknown } : {}),
     };
   });
   const started = totals.filter((t) => t.holesPlayed > 0);
@@ -334,7 +342,7 @@ function describe(c: CompetitionState, style: ScoringStyle): string {
   const leaders = c.standings.filter((s) => s.position === 1);
   const leader = leaders[0];
   if (!leader) return 'No scores yet';
-  const score = style.format(leader.total, leader.rankValue);
+  const score = style.format(leader);
 
   if (c.standings.length === 1) {
     return `${leader.name} ${c.complete ? 'finished' : `thru ${leader.holesPlayed}`} (${score})`;
@@ -355,9 +363,7 @@ function describe(c: CompetitionState, style: ScoringStyle): string {
   }
   if (leaders.length > 1) {
     // Golfers level on the same score and hole need it said only once.
-    const scores = new Set(
-      leaders.map((s) => `${style.format(s.total, s.rankValue)} thru ${s.holesPlayed}`),
-    );
+    const scores = new Set(leaders.map((s) => `${style.format(s)} thru ${s.holesPlayed}`));
     return `${leaders.map((s) => s.name).join(', ')} tied for the lead (${[...scores].join('; ')})`;
   }
   return `${leader.name} leads (${score} thru ${leader.holesPlayed})`;
@@ -383,7 +389,7 @@ function leaderboard(
         id: s.entrantId,
         position: started ? `${level ? 'T' : ''}${s.position}` : null,
         name: s.name,
-        score: started ? style.board(s.total, s.rankValue) : '–',
+        score: started ? style.board(s) : '–',
         progress: !started ? 'Not started' : c.complete ? 'Final' : `Thru ${s.holesPlayed}`,
         detail: started ? detailOf(c, s.entrantId) : null,
       };
@@ -411,6 +417,14 @@ export function competitionSummary(
     headline: competitions.every((c) => c.complete) ? 'All decided' : 'In progress',
     boards,
   };
+}
+
+/** Points against par can't be counted from a par nobody has set. */
+export const PARS_NEEDED = 'PARS_NEEDED';
+export function parsNeededIssues(context: RoundContext, game: string): ValidationIssue[] {
+  return context.holes.some((h) => h.parIsGuess)
+    ? [{ code: PARS_NEEDED, message: `${game} needs the par of every hole.`, path: 'pars' }]
+    : [];
 }
 
 /** Distinct holes covered by the chosen segments, in order. */

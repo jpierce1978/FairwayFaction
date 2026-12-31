@@ -6,8 +6,12 @@ import {
   runMigrations,
   type Migration,
 } from '@/infrastructure/database/sqlite';
+import { COURSE_CATALOG } from '@/domains/courses/catalog';
+import { findCourses, parOf } from '@/domains/courses/setup';
+import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
+import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import { createNodeSqliteDatabase } from './helpers/nodeSqlite';
-import { migratedDb, seedRound } from './helpers/fixtures';
+import { DEVICE, migratedDb, seedRound, sequentialIds } from './helpers/fixtures';
 
 const NEXT = MIGRATIONS.length + 1;
 
@@ -96,6 +100,66 @@ describe('local SQLite migrations', () => {
       );
     await add('a1');
     await expect(add('a2')).rejects.toThrow(); // one of each award per group and hole
+  });
+
+  it('treats a course nobody filled in as unset, but not one whose pars were used for points', async () => {
+    const db = createNodeSqliteDatabase();
+    await runMigrations(db, MIGRATIONS.slice(0, 2));
+    for (const [id, second] of [
+      ['untouched', 4],
+      ['entered', 3],
+      ['points', 4],
+    ] as const)
+      await db.exec(`
+        INSERT INTO courses (id, name, timezone, number_of_holes) VALUES ('${id}', 'C', 'UTC', 9);
+        INSERT INTO holes (id, course_id, hole_number, par)
+          VALUES ('${id}-1', '${id}', 1, 4), ('${id}-2', '${id}', 2, ${second});`);
+    await db.exec(`
+      INSERT INTO rounds (id, course_id, status, created_by) VALUES ('r', 'points', 'COMPLETE', 'u');
+      INSERT INTO game_instances (id, round_id, game_definition_key, game_definition_version, configuration, status)
+        VALUES ('g', 'r', 'modified-stableford', 1, '{}', 'COMPLETE');`);
+    await runMigrations(db, MIGRATIONS);
+    expect(await db.all('SELECT id FROM holes WHERE par_is_guess = 1 ORDER BY id')).toEqual([
+      { id: 'untouched-1' },
+      { id: 'untouched-2' },
+    ]);
+  });
+
+  it('keeps ready-made courses and their rounds saved by the first browser build', async () => {
+    const db = createNodeSqliteDatabase();
+    await runMigrations(db, MIGRATIONS.slice(0, 2));
+    for (const { key, name, pars } of COURSE_CATALOG) {
+      await db.run(
+        "INSERT INTO courses (id, name, timezone, number_of_holes) VALUES (?, ?, 'UTC', 18)",
+        [key, name],
+      );
+      for (const [i, par] of pars.entries())
+        await db.run('INSERT INTO holes (id, course_id, hole_number, par) VALUES (?, ?, ?, ?)', [
+          `${key}-${i + 1}`,
+          key,
+          i + 1,
+          par,
+        ]);
+    }
+    await db.exec(`
+      INSERT INTO rounds (id, course_id, status, created_by, started_at)
+        VALUES ('r', 'surrey-hills', 'COMPLETE', 'u', '2026-12-31T18:30:00.000Z');
+      INSERT INTO round_players (id, round_id, user_id, display_name_snapshot) VALUES ('p', 'r', 'u', 'JP');
+      INSERT INTO score_events
+        (id, round_id, round_player_id, hole_id, gross_score, updated_at, updated_by, device_id)
+        VALUES ('s', 'r', 'p', 'surrey-hills-1', 5, 't', 'u', 'd');`);
+
+    await runMigrations(db, MIGRATIONS);
+    const queue = new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('m') });
+    const saved = await new CourseRepository(db, queue, sequentialIds('c')).list();
+    expect(saved.map((c) => [c.course.name, c.holes.map(parOf)])).toEqual(
+      COURSE_CATALOG.map((c) => [c.name, c.pars]),
+    );
+    expect(findCourses(saved, COURSE_CATALOG, '').readyMade).toEqual([]); // listed once, not twice
+    expect(findCourses(saved, COURSE_CATALOG, '').saved[0]!.course.name).toBe('Surrey Hills');
+    expect(await db.all('SELECT hole_id AS h, gross_score AS g FROM score_events')).toEqual([
+      { h: 'surrey-hills-1', g: 5 },
+    ]);
   });
 
   it('rolls back a failing migration completely and does not record it', async () => {

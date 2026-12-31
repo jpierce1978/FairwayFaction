@@ -208,7 +208,7 @@ export const openMessages = (check: RoundCheck): string[] =>
 export interface PlayerResult {
   id: RoundPlayerId;
   name: string;
-  /** "82 (+10)", or "No scores". */
+  /** "82 (+10)", "82" while a par is missing, or "No scores". */
   score: string;
   /** "12 of 18 holes" when the card is not full. */
   note: string | null;
@@ -233,21 +233,26 @@ export interface RoundResults {
   players: PlayerResult[];
   teams: string[];
   games: GameResultView[];
+  /** A hole has no par yet, so scores to par are left out. */
+  parsMissing: boolean;
   /** Null when no putts were entered. */
   putting: Leaderboard | null;
 }
 
 /** Finished cards first, lowest first. Part rounds follow, in start order, because totals over different holes don't compare. */
 function playerResults(context: RoundContext): PlayerResult[] {
-  const pars = new Map(context.holes.map((h) => [h.id, h.par] as const));
+  const holeOf = new Map(context.holes.map((h) => [h.id, h] as const));
   const holeCount = context.holes.length;
   return activePlayers(context)
     .map((player) => {
       const scores = context.scores.filter(
-        (s) => s.roundPlayerId === player.id && pars.has(s.holeId),
+        (s) => s.roundPlayerId === player.id && holeOf.has(s.holeId),
       );
       const gross = scores.reduce((sum, s) => sum + s.grossScore, 0);
-      const toPar = scores.reduce((sum, s) => sum + s.grossScore - pars.get(s.holeId)!, 0);
+      const played = scores.map((s) => holeOf.get(s.holeId)!);
+      const toPar = played.some((h) => h.parIsGuess)
+        ? null
+        : gross - played.reduce((sum, h) => sum + h.par, 0);
       const putted = scores.filter((s) => s.putts !== null);
       const total = formatPutts(putted.reduce((sum, s) => sum + (s.putts ?? 0), 0));
       const holes = putted.length === 1 ? '1 hole' : `${putted.length} holes`;
@@ -270,7 +275,8 @@ function playerResults(context: RoundContext): PlayerResult[] {
     .map(({ player, putts, thru, gross, toPar, full }) => ({
       id: player.id,
       name: player.displayNameSnapshot,
-      score: thru === 0 ? 'No scores' : `${gross} (${formatToPar(toPar)})`,
+      score:
+        thru === 0 ? 'No scores' : toPar === null ? `${gross}` : `${gross} (${formatToPar(toPar)})`,
       note: full || thru === 0 ? null : `${thru} of ${holeCount} holes`,
       putts,
     }));
@@ -313,6 +319,7 @@ export function buildRoundResults(
       return `${team.name}: ${members.map((m) => nameOf.get(m.roundPlayerId)).join(', ')}`;
     }),
     games: buildRoundGames(registry, context, instances),
+    parsMissing: context.holes.some((h) => h.parIsGuess),
     putting: puttingBoard(context),
   };
 }

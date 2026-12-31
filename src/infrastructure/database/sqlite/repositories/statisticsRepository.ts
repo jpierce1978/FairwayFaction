@@ -41,13 +41,19 @@ export class StatisticsRepository {
          ORDER BY p.start_order, p.id`,
         params,
       ),
-      this.db.all<{ round_player_id: string; par: number; strokes: number; count: number }>(
-        `SELECT s.round_player_id, h.par, s.gross_score AS strokes, COUNT(*) AS count
+      this.db.all<{
+        round_player_id: string;
+        known_par: number | null;
+        strokes: number;
+        count: number;
+      }>(
+        `SELECT s.round_player_id, CASE h.par_is_guess WHEN 0 THEN h.par END AS known_par,
+           s.gross_score AS strokes, COUNT(*) AS count
          FROM score_events s
          JOIN rounds r ON r.id = s.round_id
          JOIN holes h ON h.id = s.hole_id AND h.course_id = r.course_id
          WHERE s.round_id IN (${VISIBLE_ROUNDS})
-         GROUP BY s.round_player_id, h.par, s.gross_score`,
+         GROUP BY s.round_player_id, known_par, s.gross_score`,
         params,
       ),
       this.db.all<{ round_player_id: string; putts: number; count: number }>(
@@ -103,8 +109,8 @@ export class StatisticsRepository {
       byPlayer.set(p.id, player);
       byRound.get(p.round_id)?.players.push(player);
     }
-    for (const { round_player_id, ...tally } of tallies)
-      byPlayer.get(round_player_id)?.holes.push(tally);
+    for (const { round_player_id, known_par: par, ...tally } of tallies)
+      byPlayer.get(round_player_id)?.holes.push({ par, ...tally });
     for (const { round_player_id, ...tally } of putts)
       byPlayer.get(round_player_id)?.putts.push(tally);
     for (const r of results)

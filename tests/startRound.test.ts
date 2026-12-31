@@ -1,4 +1,18 @@
-import { validateNewCourse, type CourseDetails } from '@/domains/courses/setup';
+import { COURSE_CATALOG } from '@/domains/courses/catalog';
+import {
+  buildCourse,
+  describeCourse,
+  findCourses,
+  noPars,
+  parOf,
+  totalPar,
+  validateNewCourse,
+  type CourseDetails,
+  type SavedCourse,
+} from '@/domains/courses/setup';
+import { buildRoundResults, buildRoundCheck, openMessages } from '@/domains/rounds/finish';
+import { scorecardText } from '@/domains/scoring/scorecardText';
+import { buildPersonStats, buildStandings, describeCard } from '@/domains/statistics/statistics';
 import {
   buildRound,
   chooseOption,
@@ -10,6 +24,7 @@ import {
   randomize,
   resolveGuest,
   setupFromRound,
+  splitNames,
   teamsOf,
   toggleGame,
   togglePlayer,
@@ -24,6 +39,8 @@ import {
   loadGameInstances,
   loadRoundContext,
 } from '@/infrastructure/database/sqlite/repositories/roundContextLoader';
+import { ScoreRepository } from '@/infrastructure/database/sqlite/repositories/scoreRepository';
+import { StatisticsRepository } from '@/infrastructure/database/sqlite/repositories/statisticsRepository';
 import { RoundRepository } from '@/infrastructure/database/sqlite/repositories/roundRepository';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
 import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
@@ -73,10 +90,84 @@ describe('course entry', () => {
       expect(validateNewCourse({ name: 'Home', numberOfHoles: 9, pars: bad })).toMatchObject({
         issues: [{ code: 'INVALID_PARS' }],
       });
+    expect(validateNewCourse({ name: 'Home', numberOfHoles: 9, pars: noPars(9) }).valid).toBe(true);
+  });
+});
+
+describe('finding a course', () => {
+  const saved = (
+    name: string,
+    over: Partial<SavedCourse> = {},
+    catalogKey?: string,
+  ): SavedCourse => ({
+    ...buildCourse(
+      { name, numberOfHoles: 18, pars: noPars(18), catalogKey },
+      { generateId: sequentialIds(name), timezone: 'UTC' },
+    ),
+    isFavorite: false,
+    lastPlayedAt: null,
+    parsLocked: false,
+    ...over,
+  });
+  const names = (list: { course: { name: string } }[]) => list.map((c) => c.course.name);
+
+  it('lists favorites first, then the latest played', () => {
+    const mine = [
+      saved('Alder'),
+      saved('Birch', { lastPlayedAt: '2026-10-01' }),
+      saved('Cedar', { lastPlayedAt: '2026-10-09' }),
+      saved('Dogwood', { isFavorite: true }),
+    ];
+    expect(names(findCourses(mine, [], '').saved)).toEqual(['Dogwood', 'Cedar', 'Birch', 'Alder']);
+    expect(names(findCourses(mine, [], ' bir').saved)).toEqual(['Birch']);
+  });
+
+  it('finds ready-made courses by any word, unless they are already on the phone', () => {
+    const keys = (mine: SavedCourse[], typed: string) =>
+      findCourses(mine, COURSE_CATALOG, typed).readyMade.map((c) => c.key);
+    expect(keys([], 'athletic moore')).toEqual(['moore']);
+    expect(keys([], 'nowhere')).toEqual([]);
+    expect(keys([saved('surrey hills')], '')).toEqual(['moore']);
+    expect(keys([saved('My Moore', {}, 'moore')], '')).toEqual(['surrey-hills']);
+  });
+
+  it('comes with pars that add up to the published totals', () => {
+    const nines = (key: string) => {
+      const { pars } = COURSE_CATALOG.find((c) => c.key === key)!;
+      return [pars.length, totalPar(pars.slice(0, 9)), totalPar(pars.slice(9))];
+    };
+    expect(nines('moore')).toEqual([18, 36, 36]);
+    expect(nines('surrey-hills')).toEqual([18, 36, 35]);
   });
 });
 
 describe('round setup', () => {
+  it('reads several names at once', () => {
+    expect(splitNames(' Paul, Leah and Sam ,, Ann & Bob, and Andy')).toEqual([
+      'Paul',
+      'Leah',
+      'Sam',
+      'Ann',
+      'Bob',
+      'Andy',
+    ]);
+    expect(splitNames('  ')).toEqual(['']);
+  });
+
+  it('asks for pars only when a game is played against them', () => {
+    const quick = buildCourse(
+      { name: '', numberOfHoles: 18, pars: noPars(18) },
+      { generateId: sequentialIds('q'), timezone: 'UTC' },
+    );
+    expect(describeCourse(quick)).toBe('18 holes • Pars not set');
+    for (const { module } of games)
+      expect(messages(toggleGame(setupWith(3, { course: quick }), game(module.key)))).toEqual(
+        module.key === 'modified-stableford'
+          ? ['Modified Stableford needs the par of every hole.']
+          : [],
+      );
+  });
+
   it('can start with only a course and one player', () => {
     expect(messages(setupWith(0, { course: null }))).toEqual(['Choose a course.']);
     expect(messages(setupWith(0))).toEqual([]);
@@ -188,7 +279,8 @@ describe('saving a round', () => {
   it('stores exactly the round that was set up, and queues every row, parents first', async () => {
     const saved = await newCourse();
     expect(await courses.list()).toEqual([saved]);
-    const setup = toggleGame({ ...setupWith(4), course: saved }, game('best-ball'));
+    const picked = { course: saved.course, holes: saved.holes };
+    const setup = toggleGame({ ...setupWith(4), course: picked }, game('best-ball'));
     const round = build(setup);
     await rounds.startRound(round);
 
@@ -216,6 +308,121 @@ describe('saving a round', () => {
     expect(JSON.parse(queued[0]!.payload)).toMatchObject({ createdBy: USER });
   });
 
+  it('plays a Quick Round to the end with no pars, and compares it with par once they are set', async () => {
+    const quick = buildCourse(
+      { name: '', numberOfHoles: 9, pars: noPars(9) },
+      { generateId: ids, timezone: 'UTC' },
+    );
+    const scores = new ScoreRepository(
+      db,
+      new MutationQueue({ deviceId: DEVICE, generateId: sequentialIds('sm') }),
+      DEVICE,
+      sequentialIds('s'),
+    );
+    const cards = [
+      [4, 5, 3, 6, 4, 4, 5, 3, 4], // 38
+      [5, 5, 4, 6, 4, 4, 5, 3, 4], // 40
+    ];
+    const play = async (setup: RoundSetup, at: string) => {
+      const round = build(toggleGame(setup, game('stroke-play')), at);
+      const roundId = await rounds.startRound(round);
+      for (const [i, player] of round.context.players.entries())
+        for (const [h, hole] of round.context.holes.entries())
+          await scores.recordScore({
+            roundId,
+            roundPlayerId: player.id,
+            holeId: hole.id,
+            grossScore: cards[i]![h]!,
+            updatedBy: USER,
+          });
+      const context = (await loadRoundContext(db, roundId))!;
+      const check = buildRoundCheck(registry, context, round.instances);
+      expect(check.clean).toBe(true);
+      await rounds.finishRound(roundId, USER, openMessages(check));
+      return { roundId, instances: round.instances };
+    };
+    const { roundId, instances } = await play({ ...setupWith(1), course: quick }, NOW);
+    const results = async () =>
+      buildRoundResults(registry, (await loadRoundContext(db, roundId))!, instances);
+    const statRounds = () => new StatisticsRepository(db).loadRounds(USER);
+
+    const before = await results();
+    expect(before.parsMissing).toBe(true);
+    expect(before.players.map((p) => p.score)).toEqual(['38', '40']);
+    expect(before.games[0]!.headline).toBe('JP wins (38)');
+    expect(before.games[0]!.boards[0]!.rows.map((r) => [r.name, r.score])).toEqual([
+      ['JP', '38'],
+      ['Paul', '40'],
+    ]);
+    expect(scorecardText((await loadRoundContext(db, roundId))!)).toContain('Par: ? ? ?');
+    const unset = buildPersonStats(await statRounds(), USER)!;
+    expect(unset).toMatchObject({ holesScored: 9, holesWithoutPar: 9, scoring: [], byPar: [] });
+    expect(unset.lengths[0]).toMatchObject({ averageGross: 38, averageToPar: null });
+    expect(unset.cards.map(describeCard)).toEqual(['38']);
+    expect(buildStandings(await statRounds(), 'AVERAGE').rows[0]).toMatchObject({
+      position: null,
+      value: '–',
+    });
+    expect(await courses.list()).toEqual([]); // it has no name, so it is not offered again
+    const again = setupFromRound((await loadRoundContext(db, roundId))!, instances, me, registry);
+    expect(again.course).toBeNull();
+
+    // Par 35 for nine: 4 4 3 5 4 4 4 3 4.
+    const pars = [4, 4, 3, 5, 4, 4, 4, 3, 4];
+    await courses.change(quick.course.id, { pars, name: 'Lincoln Park', changedBy: USER });
+    const after = await results();
+    expect(after).toMatchObject({ courseName: 'Lincoln Park', parsMissing: false });
+    expect(after.players.map((p) => p.score)).toEqual(['38 (+3)', '40 (+5)']);
+    const set = buildPersonStats(await statRounds(), USER)!;
+    expect(set.lengths[0]).toMatchObject({ averageGross: 38, averageToPar: 3 });
+    expect(set.byPar.map((p) => [p.par, p.holes])).toEqual([
+      [3, 2],
+      [4, 6],
+      [5, 1],
+    ]);
+
+    const [kept] = await courses.list();
+    expect(kept).toMatchObject({ course: { name: 'Lincoln Park' }, parsLocked: true });
+    const locked = [3, ...pars.slice(1)];
+    await expect(
+      courses.change(quick.course.id, { pars: locked, changedBy: USER }),
+    ).rejects.toThrow('finished round');
+    await expect(courses.setPar(kept!.holes[0]!.id, 3)).rejects.toThrow('finished round');
+    expect((await courses.list())[0]!.holes.map(parOf)).toEqual(pars);
+  });
+
+  it('mixes rounds with and without pars without inventing a score to par', async () => {
+    const holes = (par: number | null, strokes: number) => [{ par, strokes, count: 9 }];
+    const card = (id: string, tally: ReturnType<typeof holes>) => ({
+      id: asId<'RoundId'>(id),
+      courseName: id,
+      courseHoles: 9,
+      playedAt: NOW,
+      players: [
+        {
+          roundPlayerId: `${id}-p`,
+          personId: 'jp',
+          name: 'JP',
+          teamId: null,
+          withdrawn: false,
+          holes: tally,
+          putts: [],
+        },
+      ],
+      results: [],
+    });
+    const stats = buildPersonStats(
+      [card('quick', holes(null, 4)), card('known', holes(4, 5))],
+      'jp',
+    )!;
+    expect(stats.lengths[0]).toMatchObject({
+      rounds: 2,
+      averageGross: 40.5,
+      averageToPar: 9,
+      toParRounds: 1,
+    });
+  });
+
   it('starts all of a round or none of it', async () => {
     const saved = await newCourse();
     const round = build(toggleGame({ ...setupWith(3), course: saved }, game('stroke-play')));
@@ -236,7 +443,10 @@ describe('saving a round', () => {
   it('offers the last round again, with the same guests instead of copies', async () => {
     const saved = await newCourse();
     const picked = chooseOption(
-      toggleGame({ ...setupWith(2), course: saved }, game('modified-stableford')),
+      toggleGame(
+        { ...setupWith(2), course: { course: saved.course, holes: saved.holes } },
+        game('modified-stableford'),
+      ),
       'modified-stableford',
       'traditional',
     );

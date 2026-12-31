@@ -87,7 +87,9 @@ export function setupFromRound(
     return option ? [{ key: instance.gameDefinitionKey, optionId: option.id }] : [];
   });
   const holes = [...context.holes].sort((a, b) => a.holeNumber - b.holeNumber);
-  return { course: { course: context.course, holes }, players, games, teams: null, groups: null };
+  // An unnamed Quick Round could have been anywhere, so the next one asks where.
+  const course = context.course.isQuick ? null : { course: context.course, holes };
+  return { course, players, games, teams: null, groups: null };
 }
 
 export function isPlaying(setup: RoundSetup, key: string): boolean {
