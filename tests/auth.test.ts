@@ -4,7 +4,8 @@ import {
   type AsyncKeyValueStorage,
 } from '@/infrastructure/auth/secureStorage';
 import { isSupabaseConfigured, readConfig } from '@/infrastructure/config';
-import { sequentialIds } from './helpers/fixtures';
+import { devSessionMemory, getOrCreateDevUserId } from '@/infrastructure/database/sqlite/deviceId';
+import { migratedDb, sequentialIds } from './helpers/fixtures';
 
 describe('dev auth service', () => {
   const make = () => createDevAuthService(sequentialIds('user'), () => '2026-10-10T00:00:00.000Z');
@@ -37,6 +38,18 @@ describe('dev auth service', () => {
     });
     expect(await auth.signInWithEmail('a@b.co', 'password1')).toMatchObject({ ok: true });
   });
+  it('gives the same email the same account after a restart, so its rounds are found again', async () => {
+    const db = await migratedDb();
+    const ids = sequentialIds('user');
+    const relaunch = () => createDevAuthService((email) => getOrCreateDevUserId(db, email, ids));
+    const idFor = async (email: string) => {
+      const result = await relaunch().signUpWithEmail(email, 'password1');
+      return result.ok ? result.session.user.id : null;
+    };
+    const first = await idFor('jp@example.com');
+    expect(await idFor(' JP@example.com')).toBe(first);
+    expect(await idFor('paul@example.com')).not.toBe(first);
+  });
   it('unsubscribe stops notifications', async () => {
     const auth = make();
     const listener = jest.fn();
@@ -52,6 +65,20 @@ describe('dev auth service', () => {
       ok: false,
       error: { code: 'PROVIDER_NOT_CONFIGURED' },
     });
+  });
+
+  it('keeps the golfer signed in after the app is reopened, until they sign out', async () => {
+    const db = await migratedDb();
+    const reopen = () => createDevAuthService(() => 'user-1', undefined, devSessionMemory(db));
+    await reopen().signUpWithEmail('jp@example.com', 'secret-password');
+    expect((await reopen().getSession())?.user.id).toBe('user-1');
+    const stored = await db.all<{ value: string }>('SELECT value FROM local_meta');
+    expect(JSON.stringify(stored)).not.toContain('secret-password');
+
+    const auth = reopen();
+    await auth.getSession();
+    await auth.signOut();
+    expect(await reopen().getSession()).toBeNull();
   });
 });
 

@@ -1,6 +1,8 @@
 import type { SqlDatabase, SqlExecutor } from '../types';
 import type { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import type { ScoreEvent, FairwayResult } from '@/domains/scoring/types';
+import { isRoundOpenForScoring } from '@/domains/scoring/access';
+import type { RoundStatus } from '@/domains/rounds/types';
 import { validateScoreInput, type ScoreInput } from '@/domains/scoring/validation';
 import {
   asId,
@@ -71,8 +73,7 @@ export class InvalidScoreError extends Error {
 }
 
 /**
- * The local-first write path for golf scores (architecture only in Milestone 1;
- * no UI calls this yet). One SQLite transaction: upsert the ScoreEvent AND queue
+ * The local-first write path for golf scores. One SQLite transaction: upsert the ScoreEvent AND queue
  * its sync mutation. The network is never involved; the UI and game recalculation
  * read the committed local row.
  */
@@ -91,6 +92,7 @@ export class ScoreRepository {
       throw new InvalidScoreError(validation.issues[0]?.message ?? 'Invalid score');
 
     return this.db.transaction(async (tx) => {
+      await assertOpen(tx, input.roundId);
       const existing = await tx.get<ScoreRow>(
         'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
         [input.roundPlayerId, input.holeId],
@@ -146,6 +148,31 @@ export class ScoreRepository {
     });
   }
 
+  /**
+   * Remove a score, for undoing a first entry or clearing a mistake. A score whose mutations
+   * were never sent is dropped together with them, so the cloud never hears about it; once
+   * any has been attempted, a DELETE is queued behind them instead. Clearing a hole that has
+   * no score does nothing.
+   */
+  async clearScore(roundPlayerId: RoundPlayerId, holeId: HoleId): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const existing = await tx.get<ScoreRow>(
+        'SELECT * FROM score_events WHERE round_player_id = ? AND hole_id = ?',
+        [roundPlayerId, holeId],
+      );
+      if (!existing) return;
+      await assertOpen(tx, existing.round_id);
+      await tx.run('DELETE FROM score_events WHERE id = ?', [existing.id]);
+      if (await this.queue.discardUnsent(tx, 'score_event', existing.id, existing.version)) return;
+      await this.queue.enqueue(tx, {
+        entityType: 'score_event',
+        entityId: existing.id,
+        operation: 'DELETE',
+        payload: { id: existing.id, roundId: existing.round_id, roundPlayerId, holeId },
+      });
+    });
+  }
+
   async listForRound(executor: SqlExecutor, roundId: RoundId): Promise<ScoreEvent[]> {
     const rows = await executor.all<ScoreRow>(
       'SELECT * FROM score_events WHERE round_id = ? ORDER BY updated_at, id',
@@ -153,6 +180,15 @@ export class ScoreRepository {
     );
     return rows.map(toScoreEvent);
   }
+}
+
+/** Results are saved from these scores, so a finished round has to be reopened before they change. */
+async function assertOpen(tx: SqlExecutor, roundId: string): Promise<void> {
+  const round = await tx.get<{ status: RoundStatus }>('SELECT status FROM rounds WHERE id = ?', [
+    roundId,
+  ]);
+  if (round && !isRoundOpenForScoring(round))
+    throw new InvalidScoreError('This round is not open for scoring.');
 }
 
 /** Cloud-facing shape: everything except the local-only syncStatus. */

@@ -105,6 +105,139 @@ The workspace was not a repo and Milestone 1 did not request one. `.gitignore` i
 (Rule 23: two partners, one score counts) has its own `four-ball` guide. The configurable best-N house format keeps the
 `best-ball` id and is titled "Team Best Ball / Two Low Balls".
 
+## Milestone 2B
+
+**D-23 · Totals games name a winner only when everyone has finished; missing scores are never zero.**
+Applies to `stroke-play`, `modified-stableford` and `best-ball`. Before that, standings and the summary show who leads, ranked by
+score to par (or points) over the holes each entrant has finished. A team hole is finished when every active member has a score,
+because a missing score could still be one of the lowest. A lone player or team gets a scorecard but no win. Withdrawn individuals are
+not ranked; a withdrawn team member's entered scores still count on the holes they finished, and the team stops waiting for them.
+
+**D-24 · Settings are explicit, gross only, and unknown settings are rejected.**
+Every setting is stored on the game instance, so a saved round keeps its own rules. Asking for net makes the game `INVALID` instead of
+quietly scoring gross. Front, back and overall are separate wins. The optional tiebreak is last 6, then 3, then 1 holes of the
+segment by hole number, dropping beaten entrants at each step; if still level, the tie is reported (D-10).
+Best Ball can add its counted balls (`COMBINED`) or play each ball as its own competition (`SEPARATE`). `SEPARATE` is the
+Saturday format: Front #1 is each team's lowest ball on every hole and Front #2 its second lowest, won independently, and the same on
+the back (confirmed in Bogey's comment on PR #6). It works by position, so teams of 3, 4 and 5 can play each other.
+
+## Live Score
+
+**D-25 · A score is shown as entered only after SQLite commits it, and changes save strictly in tap order.**
+No optimistic UI: the local write is fast, and a golfer must never see a score that was not saved. A failed save says which score,
+and leaves the previous one showing. Undo steps back through every change made since the screen opened.
+
+**D-26 · Undoing a first entry removes the score.**
+`ScoreRepository.clearScore` drops the row together with its queued mutations when none was ever sent. Otherwise it queues a `DELETE`.
+Open for the sync milestone: RLS lets only round managers delete `score_events`, so the cloud would reject that `DELETE` from an
+ordinary foursome scorer. Changing the policy, or sending a "cleared" marker instead, needs the owner's decision.
+
+**D-27 · Holes do not advance by themselves.**
+UX_SPEC §22 asks for testing with real golfers before locking this. Next Hole becomes the primary button once everyone has a score.
+Next wraps from the last hole to the first, and reopening resumes after the last hole scored, so shotgun starts work.
+
+**D-28 · Scoring is open while a round is `ACTIVE` or `FINALIZING`; other statuses are view only.**
+This is a screen rule, not a server one (D-12). Correcting a completed round belongs with Round Check.
+
+**D-29 · The sync service is not triggered after a score.**
+There is no transport yet, and each attempt counts as a failure, so five would mark a score's mutation `FAILED` (it stays on the
+phone but would not retry by itself). The screen says "Saved on this phone" and never claims a score is synced.
+
+**D-30 · Home's simulated round is a real local round in development builds.**
+`src/dev/practiceRound.ts` creates a made-up course and foursome the first time it is opened. It is for trying score entry without
+setting anything up. It is unreachable in production builds, and its course, guests and round never appear in Start Round or Play.
+
+## Start Round
+
+**D-31 · Start Round is one summary with every row editable, prefilled from the last round.**
+UX_SPEC §13.2 asks four questions and §14 asks for a summary; the summary covers both, because each row opens its own question and a
+repeat round is one tap. Course, players and games carry over. Teams and playing groups do not: they are dealt again. Choices live in
+memory until Start is tapped, so no `DRAFT` rounds are written. Group quick start from a template waits for groups to exist.
+
+**D-32 · Courses are typed in from the scorecard: a name and each hole's par.**
+There is no course data source yet (issue #4). Nothing is estimated: without a tee's real rating, slope and yardage the round has no
+tee and no hole handicaps, which gross scoring does not need. A saved course cannot be edited yet, because its pars are shared by every
+round played on it.
+
+**D-33 · A round starts whole or not at all.**
+`RoundRepository.startRound` re-checks the start rules, then writes the guests, round, players, teams and games with their queued
+mutations in one transaction, parents first. `course` and `hole` joined the synced entities. As with scores, sync is not triggered (D-29).
+
+**D-34 · Guests belong to whoever added them and are reused by name.**
+Typing a known guest's name picks that guest, so history does not split across copies. Two players with the same name cannot be in one
+round, because a scorecard could not tell them apart.
+
+**D-35 · Default split: foursomes as even as possible, and two teams (or one per foursome when there are more than eight players).**
+Five players are 3 and 2, never 4 and 1. Once arranged by hand, late changes only move the people who came or went. Team sizes are
+judged by the game (SCREEN_CONTRACTS §6), so its own message is what blocks Start.
+
+**D-36 · Games offer ready-made settings, and the round stores the full configuration.**
+`src/games/options.ts` lists them. A last round whose settings no longer match an option leaves that game out instead of swapping rules.
+
+**D-37 · Several rounds can be in progress.**
+An unfinished round must not block the next one. Home shows the newest; Play lists them all.
+
+**D-38 · The development auth mock gives the same email the same user id on that phone.**
+Sessions still end when the app closes, but signing up again with the same email reopens that person's rounds instead of orphaning them.
+
+## Finish Round
+
+**D-39 · Finishing is allowed with missing scores or ties, but only after they are shown.**
+Golfers stop for rain and darkness, and ties happen. Round Check lists every open item; a round with any that could still be entered
+needs "Finish Anyway". Missing
+scores stay empty, an undecided game saves no winner, and a tie is saved as a tie (D-10). Only two things block finishing: a round with no
+scores at all, and a score in conflict. Picking a tie's winner by hand is not built.
+
+**D-40 · Finishing goes from `ACTIVE` to `COMPLETE` in one transaction. [deviation]**
+SCREEN_CONTRACTS §15 shows `ACTIVE → FINALIZING → COMPLETE`. Everything happens on one phone in one transaction, so there is no in-between
+state to be stranded in. `FINALIZING` stays available for when several phones must agree. `RoundRepository.finishRound` checks the round
+again from the saved scores and refuses if anything is open that the golfer was not shown. Finishing twice changes nothing.
+
+**D-41 · Decided results are saved to `game_results`; screens still recompute.**
+Saved rows let history and statistics count wins without running every game. They are written from the same calculation Results shows, and
+scores lock when the round completes, so the two cannot drift. Ledger entries are not written: settlement is separate work.
+
+**D-42 · A finished round can be reopened by whoever may finish it.**
+This is how a wrong score is corrected (D-28). Reopening removes the saved results and makes the round active; finishing again saves new
+ones. `ScoreRepository` refuses changes to a round that is not open, so a late tap cannot alter a finished one. This guards this phone's own
+writes only: scores arriving from other phones after a round is final are still a sync conflict to resolve (D-12).
+
+**D-43 · Development practice rounds cannot be finished.**
+They never sync (D-30), and must not appear in history or statistics.
+
+**D-44 · A part round never shows a total on Home, and is listed after full cards in Results.**
+Totals over different numbers of holes do not compare. Home lists the five latest finished rounds; a full Round History screen comes later.
+
+## Statistics
+
+**D-45 · Statistics are worked out on the phone from finished rounds, each time a screen opens; nothing is stored.**
+DOMAIN_MAP §18 allows one source of truth for scores. A reopened or corrected round is therefore right at once. Strokes are read once per
+round, so several games on one round never count them twice. The rounds are the ones Home lists: finished, and organized or played by this
+golfer. Wins come from `game_results` (D-41).
+
+**D-46 · Averages, best rounds and head-to-head use full cards only, and 9 and 18 holes are never mixed.**
+Totals over different holes do not compare (D-44). Scores by hole and average by par use every hole with a score, so a round stopped by
+rain still counts there. A golfer played a round when they have at least one score in it. Everything is gross until net scoring exists.
+
+**D-47 · Standings cover everyone in this golfer's finished rounds, ranked by average, wins or rounds as they choose.**
+Persistent groups are not built, so there is no group to filter by yet. UX_SPEC §35 asks for no single universal leaderboard. Averages are
+ranked to par, because courses differ, and golfers whose shown averages match share a place. There is no minimum number of rounds; the
+count is shown beside each average.
+
+**D-48 · Wins are shown out of decided competitions.**
+Front, back and overall each count, as they do in Results. A tie or an undecided game has no winner, so it is left out of both numbers.
+Someone who withdrew is not counted as losing on their own, but shares their team's result.
+
+**D-49 · Golfers are recognised by account or guest id, never by name.**
+Two people may share a name, so merging on names would mix their history. Joining a guest's history to the account they later create needs
+its own confirmed step, which is not built.
+
+## Phone testing
+
+**D-51 · The development sign-in is remembered on the device until sign-out.**
+Closing the app mid-round must not lock a golfer out of their scorecard. The session is stored, never the password. This extends D-38.
+(D-50 and D-52 are used by the browser beta branch.)
+
 **D-60 · Expo SDK 58 / React Native 0.88 / React 19.3 (updates the versions in D-01).**
 The App Store's Expo Go runs only the current SDK, so staying on 57 blocked free testing on an iPhone. Versions come from Expo's
 SDK 58 list. `@react-native/jest-preset` is now a direct dev dependency because `jest-expo` 58 requires it as a peer. Expect the

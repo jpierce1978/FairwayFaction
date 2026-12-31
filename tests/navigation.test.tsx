@@ -4,14 +4,23 @@ import RoundLayout from '@/app/round/[roundId]/_layout';
 import HomeRoute from '@/app/(tabs)/index';
 import PlayRoute from '@/app/(tabs)/play';
 import GroupsRoute from '@/app/(tabs)/groups';
-import ScoreRoute from '@/app/round/[roundId]/score';
 import GamesRoute from '@/app/round/[roundId]/games';
 import GpsRoute from '@/app/round/[roundId]/gps';
 import RoundRoute from '@/app/round/[roundId]/round';
 import { View } from 'react-native';
 
-// MeScreen needs app services (SQLite); the navigation shell test substitutes a plain view for it.
+// Screens that need more services than this are plain views here. Score is covered by
+// scoreScreen.test.tsx, and starting and returning to real rounds by startRoundFlow.test.tsx.
+const mockServices = {
+  db: {},
+  rounds: { listInProgress: async () => [], listFinished: async () => [] },
+};
+jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
+const mockAuth = { session: { user: { id: 'u' } } };
+jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
+
 const MeStub = () => <View testID="me-stub" />;
+const ScoreStub = () => <View testID="score-stub" />;
 
 const routes = {
   '(tabs)/_layout': TabsLayout,
@@ -20,7 +29,7 @@ const routes = {
   '(tabs)/groups': GroupsRoute,
   '(tabs)/me': MeStub,
   'round/[roundId]/_layout': RoundLayout,
-  'round/[roundId]/score': ScoreRoute,
+  'round/[roundId]/score': ScoreStub,
   'round/[roundId]/games': GamesRoute,
   'round/[roundId]/gps': GpsRoute,
   'round/[roundId]/round': RoundRoute,

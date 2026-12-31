@@ -29,7 +29,9 @@ Dependency direction follows DOMAIN_MAP §17: infrastructure wraps domains, neve
 | `src/screens/`                          | Screen composition. Consume contracts/view models; hold no rules.                                                                                         |
 | `src/providers/`                        | React context: `ServicesProvider` (DB + services), `AuthProvider` (session → `AuthStatus`).                                                               |
 | `src/domains/<name>/`                   | `types.ts` (strongly typed models), `validation.ts`, rules. Auth, factions, scheduling, courses, rounds, scoring, games, ledger, statistics, permissions. |
+| `src/domains/statistics/`               | Personal and group statistics, worked out from finished rounds. `StatisticsRepository` reads; nothing is stored (D-45).                                   |
 | `src/games/core/`                       | `GameModule`, `RoundContext`, validation types, `GameRegistry`, `calculateGames`.                                                                         |
+| `src/games/<key>/`                      | Production games: `stroke-play`, `modified-stableford`, `best-ball`. Shared totals/tie logic is in `core/competitions.ts`.                                |
 | `src/games/sample/`                     | The one **sample** module (`sample-low-total`). Dev/test registry only.                                                                                   |
 | `src/infrastructure/database/sqlite/`   | `SqlDatabase` seam, expo-sqlite adapter, migrator + migrations, repositories.                                                                             |
 | `src/infrastructure/database/supabase/` | Supabase client factory.                                                                                                                                  |
@@ -59,9 +61,14 @@ user action
   → later: SyncService drains local_mutations → SyncTransport → Supabase
 ```
 
-`ScoreRepository.recordScore` is the reference implementation (no UI calls it yet). It is covered by
+`ScoreRepository.recordScore` is the reference implementation. The Live Score screen calls it through `useScoreEntry`, which runs
+changes one at a time and takes everything it shows from the pure view model in `domains/scoring/entry.ts`. It is covered by
 `tests/writeFlow.test.ts`, including rollback when the queue write fails and the full
 write → load context → recalculate loop.
+
+`RoundRepository.finishRound` completes a round the same way: it re-checks the saved scores with `domains/rounds/finish.ts`, then writes the
+round status, game statuses, decided `game_results` and their mutations together. `reopenRound` reverses it. After that, score writes to a
+round that is not open are refused.
 
 `MutationQueue` guarantees: FIFO claim (`rowid` order), claimed rows become `SYNCING`, transient failures
 return to `PENDING` with `retryCount+1` until `maxRetries` then `FAILED`, conflicts are parked as `CONFLICT`
@@ -114,7 +121,8 @@ GameModule<TConfig, TState, TResult> {
 - `calculateGames` recomputes every `GameInstance` deterministically (DOMAIN_MAP §20). One broken or unavailable
   game yields an `INVALID`/`UNAVAILABLE` outcome and never blocks the others. Ties are surfaced through
   `validateCompletion.unresolvedTies`; nothing invents a result (UX_SPEC §31).
-- The UI displays `summary`/results; it never calculates. The production registry is **empty** in Milestone 1.
+- The UI displays `summary`/results; it never calculates. The production registry holds Stroke Play,
+  Modified Stableford and Team Best Ball, gross only (DECISIONS D-23, D-24). No screen offers them yet.
 
 ## 7. Permissions and entitlements
 
@@ -132,22 +140,31 @@ GameModule<TConfig, TState, TResult> {
 - `(tabs)`: Home / Play / Groups / Me. `round/[roundId]`: Score / Games / GPS / Round (replaces the main tabs, UX_SPEC §4).
 - Without Supabase env vars the app uses an **in-memory dev auth mock** (flagged in the UI in dev builds).
   Apple/Google buttons exist but return a clear "not set up yet" message.
-- Built screens: auth flow, basic profile, Home (mock data), Me, shells for everything else.
+- Built screens: auth flow, basic profile, Start Round, Play, Home (real active and recent rounds, mock data otherwise), Me, Live Score, Round Check, Results, Statistics, Standings, shells for everything else.
 
 ## 9. Testing
 
-| Suite                | What it proves                                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `migrations`         | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints |
-| `mutationQueue`      | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour            |
-| `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation              |
-| `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                    |
-| `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                           |
-| `permissions`        | capability resolution                                                                                       |
-| `home`, `navigation` | Home priority order/staleness; real route components: 4 main tabs vs 4 round tabs                           |
-| `designTokens`       | CSS vars ⇄ TS tokens ⇄ Tailwind config in sync; WCAG AA contrast of text pairs                              |
-| `auth`               | dev auth, chunked secure storage, config                                                                    |
-| `supabase`           | migrations on real Postgres (PGlite) and RLS behaviour per role                                             |
+| Suite                | What it proves                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `migrations`         | tables exist, idempotent, ordered, failed migration rolls back, tamper/newer-DB refusal, schema constraints    |
+| `mutationQueue`      | enqueue/claim/retry/conflict/crash recovery, atomicity with domain writes, SyncService behaviour               |
+| `writeFlow`          | local-first score write, version bump on correction, rollback, write → context → recalculation                 |
+| `scoreEntry`         | par-aware buttons, groups, scoring permissions, resume hole, game strip, clearing a score                      |
+| `scoreScreen`        | the Live Score screen on real SQLite: save, undo, failed save, offline, close and reopen                       |
+| `startRound`         | setup rules, teams and groups, saving a round whole or not at all, repeating the last round                    |
+| `startRoundFlow`     | Start Round screens on real SQLite, from Play through to a scored hole, and back via Home                      |
+| `finishRound`        | Round Check items, results, saving once, rollback, refusing unseen changes, reopening, score lock              |
+| `finishRoundFlow`    | last score → Round Check → Results → Home on real SQLite, fixing a missing score, reopening, failures          |
+| `statistics`         | known-answer averages, wins, head-to-head and standings; part rounds, corrections, who may see which rounds    |
+| `statisticsFlow`     | Statistics, Standings and golfer screens on real SQLite, from Me and Groups, empty and failed states           |
+| `domainValidation`   | auth/profile/faction/score/player/team/round-start rules                                                       |
+| `gameRegistry`       | registry semantics, engine isolation + determinism, sample module                                              |
+| `games`              | known-answer Stroke Play, Modified Stableford and Best Ball rounds, ties, countback, corrections, bad settings |
+| `permissions`        | capability resolution                                                                                          |
+| `home`, `navigation` | Home priority order/staleness; real route components: 4 main tabs vs 4 round tabs                              |
+| `designTokens`       | CSS vars ⇄ TS tokens ⇄ Tailwind config in sync; WCAG AA contrast of text pairs                                 |
+| `auth`               | dev auth, chunked secure storage, config                                                                       |
+| `supabase`           | migrations on real Postgres (PGlite) and RLS behaviour per role                                                |
 
 ## 10. Known limits after Milestone 1
 
@@ -155,5 +172,5 @@ GameModule<TConfig, TState, TResult> {
   lint, Metro bundle, component/navigation tests, and a web render of the error state.
 - The Supabase RLS suite runs on PGlite with `auth.users`/`auth.uid()`/roles stubbed; it is strong evidence, not a substitute for
   `supabase db reset` against the real stack.
-- No cloud transport, no pull sync, no real-time, no production games, no GPS, no payments/RevenueCat/GHIN/push.
+- No cloud transport, no pull sync, no real-time, no in-round Games standings, no settlement, no GPS, no payments/RevenueCat/GHIN/push.
 - Web is intentionally unsupported (expo-sqlite web is experimental).

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Button, Card, Screen, Text } from '@/components/ui';
 import { useAuth } from '@/providers/AuthProvider';
@@ -6,6 +7,7 @@ import { useServices } from '@/providers/ServicesProvider';
 import type { MutationStatus } from '@/infrastructure/sync/types';
 
 export function MeScreen() {
+  const router = useRouter();
   const { profile, session, signOut, isDevelopmentMock } = useAuth();
   const { mutationQueue, db, deviceId } = useServices();
   const [counts, setCounts] = useState<Record<MutationStatus, number> | null>(null);
@@ -30,6 +32,8 @@ export function MeScreen() {
             : 'Not set'}
         </Text>
       </Card>
+
+      <Button label="Statistics" onPress={() => router.push('/statistics')} />
 
       <Card className="gap-1">
         <Text variant="label">Saved on this phone</Text>

@@ -1,4 +1,7 @@
 import { createGameRegistry, type GameRegistry } from './core/registry';
+import { bestBallModule } from './best-ball';
+import { modifiedStablefordModule } from './modified-stableford';
+import { strokePlayModule } from './stroke-play';
 import { lowTotalModule } from './sample/lowTotal';
 
 export * from './core/registry';
@@ -7,14 +10,16 @@ export * from './core/types';
 export { COMPLETE, incomplete } from './core/completion';
 
 /**
- * Production registry. Empty in Milestone 1: the real games (Best Ball, Skins,
- * Nassau, Dots) arrive in later milestones and are registered here.
+ * Production registry. Module keys match the Games Library guide ids. Never edit
+ * the rules of a released version: register the new version beside it.
  */
+const PRODUCTION_MODULES = [strokePlayModule, modifiedStablefordModule, bestBallModule];
+
 export function createProductionRegistry(): GameRegistry {
-  return createGameRegistry([]);
+  return createGameRegistry(PRODUCTION_MODULES);
 }
 
 /** Development/test registry: production games plus the architecture-proving sample. */
 export function createDevelopmentRegistry(): GameRegistry {
-  return createGameRegistry([lowTotalModule]);
+  return createGameRegistry([...PRODUCTION_MODULES, lowTotalModule]);
 }

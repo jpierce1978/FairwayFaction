@@ -4,7 +4,12 @@ import type { IsoTimestamp } from '@/types/common';
 /** SCREEN_CONTRACTS §1 "Required Data" for Home. */
 export interface HomeData {
   currentUser: { displayName: string };
-  activeRound: { roundId: RoundId; factionName: string | null; currentHole: number } | null;
+  activeRound: {
+    roundId: RoundId;
+    factionName: string | null;
+    courseName: string;
+    currentHole: number;
+  } | null;
   nextRound: {
     scheduledRoundId: ScheduledRoundId;
     factionName: string;
@@ -22,6 +27,31 @@ export interface HomeData {
   }[];
   /** When this snapshot was last refreshed from the cloud. */
   lastUpdated: IsoTimestamp;
+}
+
+/** One line of Home's recent rounds. A part round shows how far it got, never a total. */
+export function describeRecentRound(round: {
+  id: RoundId;
+  courseName: string;
+  playedAt: IsoTimestamp;
+  courseHoles: number;
+  holesScored: number;
+  gross: number;
+  wins: number;
+}): HomeData['recentRounds'][number] {
+  const full = round.holesScored === round.courseHoles;
+  const wins = round.wins === 0 ? null : round.wins === 1 ? '1 win' : `${round.wins} wins`;
+  const holes =
+    full || round.holesScored === 0
+      ? `${round.courseHoles} holes`
+      : `${round.holesScored} of ${round.courseHoles} holes`;
+  return {
+    roundId: round.id,
+    date: round.playedAt,
+    courseName: round.courseName,
+    gross: full ? round.gross : null,
+    summary: [holes, wins].filter(Boolean).join(' • '),
+  };
 }
 
 export type HomeHero =
@@ -73,7 +103,7 @@ export function buildHomeViewModel(data: HomeData, now: Date = new Date()): Home
     hero = {
       kind: 'ACTIVE_ROUND',
       roundId: data.activeRound.roundId,
-      title: data.activeRound.factionName ?? 'Your round',
+      title: data.activeRound.factionName ?? data.activeRound.courseName,
       subtitle: `Hole ${data.activeRound.currentHole}`,
     };
   } else if (data.nextRound) {

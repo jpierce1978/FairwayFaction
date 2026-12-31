@@ -9,8 +9,8 @@ jest.mock('@/infrastructure/database/sqlite/expoAdapter', () => ({
 
 /** Runs the real route tree and providers; only the native database and UUID source are replaced. */
 async function launch() {
-  const nav = renderRouter('./src/app', { initialUrl: '/' });
-  return { nav, view: await nav };
+  const view = await renderRouter('./src/app', { initialUrl: '/' });
+  return { nav: view, view };
 }
 
 type View = Awaited<ReturnType<typeof launch>>['view'];
