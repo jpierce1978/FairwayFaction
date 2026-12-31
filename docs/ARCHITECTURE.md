@@ -32,7 +32,6 @@ Dependency direction follows DOMAIN_MAP §17: infrastructure wraps domains, neve
 | `src/domains/statistics/`               | Personal and group statistics, worked out from finished rounds. `StatisticsRepository` reads; nothing is stored (D-45).                                   |
 | `src/games/core/`                       | `GameModule`, `RoundContext`, validation types, `GameRegistry`, `calculateGames`.                                                                         |
 | `src/games/<key>/`                      | Production games: `stroke-play`, `modified-stableford`, `best-ball`, `bingo-bango-bongo`. Shared totals/tie logic is in `core/competitions.ts`.           |
-| `src/games/sample/`                     | The one **sample** module (`sample-low-total`). Dev/test registry only.                                                                                   |
 | `src/infrastructure/database/sqlite/`   | `SqlDatabase` seam, expo-sqlite adapter, migrator + migrations, repositories.                                                                             |
 | `src/infrastructure/database/supabase/` | Supabase client factory.                                                                                                                                  |
 | `src/infrastructure/sync/`              | `LocalMutation`, `MutationQueue`, `SyncService`, transport/connectivity interfaces.                                                                       |

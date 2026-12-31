@@ -12,8 +12,8 @@ import {
 } from '@/infrastructure/database/sqlite/repositories/profileRepository';
 import { getOrCreateDeviceId } from '@/infrastructure/database/sqlite/deviceId';
 import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
-import { calculateGames, createDevelopmentRegistry } from '@/games';
-import { LOW_TOTAL_KEY } from '@/games/sample/lowTotal';
+import { calculateGames } from '@/games';
+import { createTestRegistry, LOW_TOTAL_KEY } from './helpers/lowTotal';
 import {
   DEVICE,
   HOLE_1,
@@ -134,7 +134,7 @@ describe('local-first score write path', () => {
     await scores.recordScore(score(PLAYER_JP, HOLE_2, 3));
     await scores.recordScore(score(PLAYER_PAUL, HOLE_2, 3));
 
-    const registry = createDevelopmentRegistry();
+    const registry = createTestRegistry();
     const recalc = async () => {
       const context = (await loadRoundContext(db, ROUND))!;
       return calculateGames(registry, context, await loadGameInstances(db, ROUND));
