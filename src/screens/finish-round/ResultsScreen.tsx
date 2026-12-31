@@ -94,6 +94,20 @@ function Results({ round }: { round: LoadedRound }) {
             <Text variant="heading">{player.score}</Text>
           </View>
         ))}
+        {results.parsMissing ? (
+          <>
+            <Text variant="caption" tone="muted">
+              Pars are missing, so scores to par and par statistics are left out.
+            </Text>
+            {canFinish ? (
+              <Button
+                label="Set Pars"
+                variant="secondary"
+                onPress={() => router.push(`/round-pars/${roundId}`)}
+              />
+            ) : null}
+          </>
+        ) : null}
       </Card>
 
       {results.games.map((game) => (

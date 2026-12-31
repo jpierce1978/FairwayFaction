@@ -87,7 +87,7 @@ export class RoundRepository {
       await saveCourseIn(
         tx,
         this.queue,
-        { course: context.course, holes: context.holes },
+        { course: context.course, holes: [...context.holes] },
         round.createdBy,
       );
       for (const guest of guests) {

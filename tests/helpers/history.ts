@@ -40,18 +40,15 @@ export async function playRound(
   const games = past.games ?? [{ key: STROKE_PLAY_KEY, configuration: DEFAULT_STROKE_PLAY_CONFIG }];
   const course = `course-${holes}`;
   const at = `2026-10-${String(day).padStart(2, '0')}T17:00:00.000Z`;
-  await db.run(`INSERT OR IGNORE INTO courses VALUES (?, ?, NULL, 'UTC', ?)`, [
-    course,
-    `Course ${holes}`,
-    holes,
-  ]);
+  await db.run(
+    `INSERT OR IGNORE INTO courses (id, name, timezone, number_of_holes) VALUES (?, ?, 'UTC', ?)`,
+    [course, `Course ${holes}`, holes],
+  );
   for (const [i, par] of PARS.slice(0, holes).entries())
-    await db.run('INSERT OR IGNORE INTO holes VALUES (?, ?, ?, ?)', [
-      `${course}-${i + 1}`,
-      course,
-      i + 1,
-      par,
-    ]);
+    await db.run(
+      'INSERT OR IGNORE INTO holes (id, course_id, hole_number, par) VALUES (?, ?, ?, ?)',
+      [`${course}-${i + 1}`, course, i + 1, par],
+    );
   await db.run(
     `INSERT INTO rounds (id, course_id, status, created_by, started_at) VALUES (?, ?, 'ACTIVE', ?, ?)`,
     [id, course, createdBy, at],

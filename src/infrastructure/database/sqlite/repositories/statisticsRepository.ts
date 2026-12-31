@@ -41,7 +41,12 @@ export class StatisticsRepository {
          ORDER BY p.start_order, p.id`,
         params,
       ),
-      this.db.all<{ round_player_id: string; known_par: number | null; strokes: number; count: number }>(
+      this.db.all<{
+        round_player_id: string;
+        known_par: number | null;
+        strokes: number;
+        count: number;
+      }>(
         `SELECT s.round_player_id, CASE h.par_is_guess WHEN 0 THEN h.par END AS known_par,
            s.gross_score AS strokes, COUNT(*) AS count
          FROM score_events s

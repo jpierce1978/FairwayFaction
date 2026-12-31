@@ -166,11 +166,11 @@ function LengthCard({ stats }: { stats: LengthStats }) {
       <CardTitle>{`${stats.courseHoles}-HOLE ROUNDS`}</CardTitle>
       <View accessible className="flex-row flex-wrap items-baseline gap-x-2">
         <Text variant="display">{formatAverage(stats.averageGross)}</Text>
-        <Text tone="muted">{
-          stats.averageToPar === null
+        <Text tone="muted">
+          {stats.averageToPar === null
             ? 'average'
-            : `average, ${formatAverageToPar(stats.averageToPar)} to par`
-        }</Text>
+            : `average, ${formatAverageToPar(stats.averageToPar)} to par`}
+        </Text>
       </View>
       {stats.averageToPar !== null && stats.toParRounds < stats.rounds ? (
         <Text variant="caption" tone="muted">

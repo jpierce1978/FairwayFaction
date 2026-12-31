@@ -5,6 +5,7 @@ import {
   parOf,
   validateCourseName,
   validateNewCourse,
+  withPar,
   type CourseDetails,
   type NewCourseInput,
   type Par,
@@ -13,7 +14,7 @@ import {
 import type { Course, Hole } from '@/domains/courses/types';
 import type { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import type { JsonObject } from '@/types/common';
-import { asId, type CourseId, type UserId } from '@/types/ids';
+import { asId, type CourseId, type HoleId, type UserId } from '@/types/ids';
 import type { IdGenerator } from '@/utils/ids';
 import type { SqlDatabase, SqlExecutor } from '../types';
 
@@ -155,6 +156,29 @@ export class CourseRepository {
     }));
   }
 
+  /** Sets one hole's par. One that a finished round used can no longer change (ParsLockedError). */
+  async setPar(holeId: HoleId, par: number): Promise<void> {
+    if (!PAR_CHOICES.some((choice) => choice === par))
+      throw new InvalidCourseError('Choose a par from 3 to 6.');
+    await this.db.transaction(async (tx) => {
+      const row = await tx.get<HoleRow>('SELECT * FROM holes WHERE id = ?', [holeId]);
+      if (!row) throw new InvalidCourseError('This hole is not on this phone.');
+      const hole = toHole(row);
+      if (parOf(hole) !== null && (await loadParsLocked(tx, hole.courseId)))
+        throw new ParsLockedError();
+      await this.writePar(tx, withPar(hole, par));
+    });
+  }
+
+  private async writePar(tx: SqlExecutor, hole: Hole): Promise<void> {
+    await tx.run('UPDATE holes SET par = ?, par_is_guess = ? WHERE id = ?', [
+      hole.par,
+      hole.parIsGuess ? 1 : 0,
+      hole.id,
+    ]);
+    await enqueueHole(tx, this.queue, hole);
+  }
+
   /** The course, its holes and their sync mutations commit together. */
   async create(
     input: NewCourseInput & { timezone: string; createdBy: UserId },
@@ -201,12 +225,7 @@ export class CourseRepository {
         const was = parOf(before.holes[i]!);
         if (was === parOf(hole)) continue;
         if (locked && was !== null) throw new ParsLockedError();
-        await tx.run('UPDATE holes SET par = ?, par_is_guess = ? WHERE id = ?', [
-          hole.par,
-          hole.parIsGuess ? 1 : 0,
-          hole.id,
-        ]);
-        await enqueueHole(tx, this.queue, hole);
+        await this.writePar(tx, hole);
       }
       return after;
     });

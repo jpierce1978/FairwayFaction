@@ -12,6 +12,7 @@ import {
   type Buckets,
   type RoundSetup,
 } from '@/domains/rounds/setup';
+import { PARS_NEEDED } from '@/games/core/competitions';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import type { StartRoundReady } from '@/providers/StartRoundProvider';
 import { StartRoundGate } from './StartRoundGate';
@@ -48,6 +49,7 @@ function Summary({ state }: { state: StartRoundReady }) {
     }
   };
 
+  const parsNeeded = issues.some((issue) => issue.code === PARS_NEEDED);
   const names = setup.players.map((p) => p.name).join(', ');
   const gameNames = setup.games
     .map(({ key }) => games.find((g) => g.module.key === key)?.module.name)
@@ -80,6 +82,14 @@ function Summary({ state }: { state: StartRoundReady }) {
           detail={setup.course ? describeCourse(setup.course) : undefined}
           onPress={() => router.push('/start-round/course')}
         />
+        {setup.course?.holes.some((hole) => hole.parIsGuess) ? (
+          <SetupRow
+            label="Pars"
+            value={parsNeeded ? 'Needed for this game' : 'Not set'}
+            detail={parsNeeded ? undefined : 'Optional. Add them now, while playing, or later.'}
+            onPress={() => router.push('/start-round/pars')}
+          />
+        ) : null}
         <SetupRow
           label="Players"
           value={setup.players.length === 1 ? '1 player' : `${setup.players.length} players`}

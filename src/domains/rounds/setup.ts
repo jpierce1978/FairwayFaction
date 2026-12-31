@@ -130,7 +130,7 @@ export function resolveGuest(
 /** Several names at once, as typed or dictated: "Paul, Leah and Sam". */
 export function splitNames(typed: string): string[] {
   const names = typed
-    .split(/[,;\n]|\s(?:and|&)\s/i)
+    .split(/[,;\n]|\sand\s|\s&\s/i)
     .map((name) => name.replace(/^\s*and\s+/i, '').trim())
     .filter(Boolean);
   return names.length > 0 ? names : [''];

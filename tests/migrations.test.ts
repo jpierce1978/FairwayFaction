@@ -83,7 +83,7 @@ describe('local SQLite migrations', () => {
     await db.exec(`INSERT INTO score_events
       (id, round_id, round_player_id, hole_id, gross_score, updated_at, updated_by, device_id)
       VALUES ('s1', 'r1', 'p-jp', 'h1', 4, 't', 'u', 'd')`);
-    expect((await runMigrations(db, MIGRATIONS)).applied).toEqual([2]);
+    expect((await runMigrations(db, MIGRATIONS)).applied).toEqual([2, 3]);
     expect(await db.all('SELECT gross_score AS g FROM score_events')).toEqual([{ g: 4 }]);
     const add = (id: string) =>
       db.run(
@@ -93,6 +93,29 @@ describe('local SQLite migrations', () => {
       );
     await add('a1');
     await expect(add('a2')).rejects.toThrow(); // one of each award per group and hole
+  });
+
+  it('treats a course nobody filled in as unset, but not one whose pars were used for points', async () => {
+    const db = createNodeSqliteDatabase();
+    await runMigrations(db, MIGRATIONS.slice(0, 2));
+    for (const [id, second] of [
+      ['untouched', 4],
+      ['entered', 3],
+      ['points', 4],
+    ] as const)
+      await db.exec(`
+        INSERT INTO courses (id, name, timezone, number_of_holes) VALUES ('${id}', 'C', 'UTC', 9);
+        INSERT INTO holes (id, course_id, hole_number, par)
+          VALUES ('${id}-1', '${id}', 1, 4), ('${id}-2', '${id}', 2, ${second});`);
+    await db.exec(`
+      INSERT INTO rounds (id, course_id, status, created_by) VALUES ('r', 'points', 'COMPLETE', 'u');
+      INSERT INTO game_instances (id, round_id, game_definition_key, game_definition_version, configuration, status)
+        VALUES ('g', 'r', 'modified-stableford', 1, '{}', 'COMPLETE');`);
+    await runMigrations(db, MIGRATIONS);
+    expect(await db.all('SELECT id FROM holes WHERE par_is_guess = 1 ORDER BY id')).toEqual([
+      { id: 'untouched-1' },
+      { id: 'untouched-2' },
+    ]);
   });
 
   it('rolls back a failing migration completely and does not record it', async () => {

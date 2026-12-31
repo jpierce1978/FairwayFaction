@@ -154,8 +154,7 @@ function lengthStats(cards: readonly Card[], courseHoles: number): LengthStats[]
       toParRounds: toPars.length,
       // On equal scores the latest round stands.
       best: full.reduce((best, c) => (better(c, best) < 0 ? c : best), first),
-      recentToPar:
-        toPars.length > RECENT_ROUNDS ? average(toPars.slice(0, RECENT_ROUNDS)) : null,
+      recentToPar: toPars.length > RECENT_ROUNDS ? average(toPars.slice(0, RECENT_ROUNDS)) : null,
     },
   ];
 }

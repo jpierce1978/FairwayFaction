@@ -238,15 +238,15 @@ export interface RoundResults {
 
 /** Finished cards first, lowest first. Part rounds follow, in start order, because totals over different holes don't compare. */
 function playerResults(context: RoundContext): PlayerResult[] {
-  const holes = new Map(context.holes.map((h) => [h.id, h] as const));
+  const holeOf = new Map(context.holes.map((h) => [h.id, h] as const));
   const holeCount = context.holes.length;
   return activePlayers(context)
     .map((player) => {
       const scores = context.scores.filter(
-        (s) => s.roundPlayerId === player.id && holes.has(s.holeId),
+        (s) => s.roundPlayerId === player.id && holeOf.has(s.holeId),
       );
       const gross = scores.reduce((sum, s) => sum + s.grossScore, 0);
-      const played = scores.map((s) => holes.get(s.holeId)!);
+      const played = scores.map((s) => holeOf.get(s.holeId)!);
       const toPar = played.some((h) => h.parIsGuess)
         ? null
         : gross - played.reduce((sum, h) => sum + h.par, 0);
@@ -272,7 +272,8 @@ function playerResults(context: RoundContext): PlayerResult[] {
     .map(({ player, putts, thru, gross, toPar, full }) => ({
       id: player.id,
       name: player.displayNameSnapshot,
-      score: thru === 0 ? 'No scores' : toPar === null ? `${gross}` : `${gross} (${formatToPar(toPar)})`,
+      score:
+        thru === 0 ? 'No scores' : toPar === null ? `${gross}` : `${gross} (${formatToPar(toPar)})`,
       note: full || thru === 0 ? null : `${thru} of ${holeCount} holes`,
       putts,
     }));
