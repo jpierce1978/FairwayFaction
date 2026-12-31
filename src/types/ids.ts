@@ -19,6 +19,7 @@ export type RoundPlayerId = Brand<string, 'RoundPlayerId'>;
 export type RoundTeamId = Brand<string, 'RoundTeamId'>;
 export type ScoringGroupId = Brand<string, 'ScoringGroupId'>;
 export type ScoreEventId = Brand<string, 'ScoreEventId'>;
+export type HoleAwardId = Brand<string, 'HoleAwardId'>;
 export type GamePresetId = Brand<string, 'GamePresetId'>;
 export type GameInstanceId = Brand<string, 'GameInstanceId'>;
 export type GameResultId = Brand<string, 'GameResultId'>;

@@ -2,12 +2,11 @@ import {
   GameRegistry,
   GameRegistryError,
   calculateGames,
-  createDevelopmentRegistry,
   createGameRegistry,
   createProductionRegistry,
   type GameModule,
 } from '@/games';
-import { lowTotalModule, LOW_TOTAL_KEY } from '@/games/sample/lowTotal';
+import { createTestRegistry, lowTotalModule, LOW_TOTAL_KEY } from './helpers/lowTotal';
 import type { GameInstance } from '@/domains/games/types';
 import { asId } from '@/types/ids';
 import { VALID } from '@/types/validation';
@@ -25,7 +24,7 @@ const fakeModule = (key: string, version = 1): GameModule => ({
   calculate: () => ({
     state: {},
     results: [],
-    summary: { headline: `${key}@${version}`, lines: [] },
+    summary: { headline: `${key}@${version}`, boards: [] },
   }),
   validateCompletion: () => COMPLETE,
 });
@@ -73,18 +72,15 @@ describe('GameRegistry', () => {
     expect(() => new GameRegistry().register(fakeModule('x', 0))).toThrow(GameRegistryError);
     expect(() => new GameRegistry().register(fakeModule('x', 1.5))).toThrow(GameRegistryError);
   });
-  it('production registry is empty in Milestone 1; the sample exists only in the development registry', () => {
-    expect(createProductionRegistry().list()).toEqual([]);
-    expect(
-      createDevelopmentRegistry()
-        .list()
-        .map((m) => m.key),
-    ).toEqual([LOW_TOTAL_KEY]);
+  it('production registry has the real games; holds no sample or placeholder', () => {
+    const keys = (registry: GameRegistry) => registry.list().map((m) => m.key);
+    const production = ['stroke-play', 'modified-stableford', 'best-ball', 'bingo-bango-bongo'];
+    expect(keys(createProductionRegistry())).toEqual(production);
   });
 });
 
 describe('calculateGames engine', () => {
-  const registry = createDevelopmentRegistry();
+  const registry = createTestRegistry();
   const players = [makePlayer('a', 'JP'), makePlayer('b', 'Paul')];
 
   it('stamps results with the game instance id and returns summary + completion', () => {

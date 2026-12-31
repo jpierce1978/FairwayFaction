@@ -1,20 +1,43 @@
 import { useMemo } from 'react';
 import { buildHomeViewModel, type HomeViewModel } from '@/domains/rounds/home';
-import { createMockHomeData } from '@/dev/mockData';
+import { useAuth } from '@/providers/AuthProvider';
+import { describeFaction } from '@/domains/factions/roster';
+import { useFactions } from './useFactions';
+import { useRecentRounds } from './useRecentRounds';
+import { useRoundsInProgress } from './useRoundsInProgress';
 
 /**
- * Milestone 1: backed by development mock data. The screen consumes only the
- * HomeViewModel, so swapping in real repositories later changes this hook, not the UI.
+ * The golfer, rounds and groups are real. Nothing can be scheduled yet, so there is no next round.
  */
-export function useHomeData(options: { withActiveRound?: boolean } = {}): {
-  status: 'ready';
-  viewModel: HomeViewModel;
-  isMock: true;
-} {
-  const { withActiveRound = false } = options;
+export function useHomeData(): { viewModel: HomeViewModel } {
+  const { profile } = useAuth();
+  const { rounds, currentHole } = useRoundsInProgress();
+  const recentRounds = useRecentRounds();
+  const { factions } = useFactions();
+  const displayName = profile?.displayName ?? 'Golfer';
+  const newest = rounds[0];
   const viewModel = useMemo(
-    () => buildHomeViewModel(createMockHomeData(new Date(), withActiveRound)),
-    [withActiveRound],
+    () =>
+      buildHomeViewModel({
+        currentUser: { displayName },
+        activeRound: newest
+          ? {
+              roundId: newest.id,
+              factionName: newest.factionName,
+              courseName: newest.courseName,
+              currentHole,
+            }
+          : null,
+        nextRound: null,
+        factions: factions.map((details) => ({
+          id: details.faction.id,
+          name: details.faction.name,
+          subtitle: describeFaction(details),
+        })),
+        recentRounds,
+        lastUpdated: new Date().toISOString(),
+      }),
+    [currentHole, displayName, factions, newest, recentRounds],
   );
-  return { status: 'ready', viewModel, isMock: true };
+  return { viewModel };
 }

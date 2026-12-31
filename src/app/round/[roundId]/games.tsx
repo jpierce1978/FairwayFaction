@@ -1,3 +1,3 @@
-import { GamesShellScreen } from '@/screens/RoundShellScreens';
+import { RoundGamesScreen } from '@/screens/RoundGamesScreen';
 
-export default GamesShellScreen;
+export default RoundGamesScreen;

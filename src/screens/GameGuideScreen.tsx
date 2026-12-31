@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, Screen, Text } from '@/components/ui';
+import { isPlayable } from '@/games';
 import { findGameGuide } from '@/games/catalog/gameGuides';
 
 function GuideSection({ title, children }: { title: string; children: readonly string[] }) {
@@ -71,12 +72,11 @@ export function GameGuideScreen() {
       <Card className="gap-2">
         <Text variant="label">App scoring availability</Text>
         <Text tone="muted">
-          {guide.calculationMode === 'automatic-from-strokes'
-            ? 'This game can be calculated from hole strokes once its scoring module is available.'
-            : 'This game needs extra rules, choices, or events that cannot always be inferred from a stroke scorecard.'}
-        </Text>
-        <Text variant="caption" tone="muted">
-          Adding a game to a real round is not available in this early build.
+          {isPlayable(guide.id)
+            ? 'You can play this now. Add it under Games when you start a round, on its own or beside other games.'
+            : guide.calculationMode === 'automatic-from-strokes'
+              ? 'This game can be calculated from hole strokes once its scoring module is available.'
+              : 'This game needs extra rules, choices, or events that cannot always be inferred from a stroke scorecard.'}
         </Text>
       </Card>
     </Screen>

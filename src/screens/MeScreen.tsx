@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
+import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Button, Card, Screen, Text } from '@/components/ui';
+import { readBuildInfo } from '@/domains/build';
 import { useAuth } from '@/providers/AuthProvider';
 import { useServices } from '@/providers/ServicesProvider';
 import type { MutationStatus } from '@/infrastructure/sync/types';
 
 export function MeScreen() {
-  const { profile, session, signOut, isDevelopmentMock } = useAuth();
-  const { mutationQueue, db, deviceId } = useServices();
+  const router = useRouter();
+  const { profile, session, signOut } = useAuth();
+  const { mutationQueue, db } = useServices();
+  const build = readBuildInfo(Constants.expoConfig);
   const [counts, setCounts] = useState<Record<MutationStatus, number> | null>(null);
 
   useEffect(() => {
@@ -31,6 +35,8 @@ export function MeScreen() {
         </Text>
       </Card>
 
+      <Button label="Statistics" onPress={() => router.push('/statistics')} />
+
       <Card className="gap-1">
         <Text variant="label">Saved on this phone</Text>
         <Text variant="caption" tone="muted">
@@ -43,17 +49,15 @@ export function MeScreen() {
         </Text>
       </Card>
 
-      {__DEV__ ? (
-        <Card className="gap-1 bg-surface-muted">
-          <Text variant="label">Development</Text>
-          <Text variant="caption" tone="muted">
-            Auth: {isDevelopmentMock ? 'in-memory mock (no Supabase configured)' : 'Supabase'}
-          </Text>
-          <Text variant="caption" tone="muted">
-            Device: {deviceId.slice(0, 8)} • v{Constants.expoConfig?.version}
-          </Text>
-        </Card>
-      ) : null}
+      <Button
+        label="Settings"
+        variant="secondary"
+        accessibilityHint="Shows which version of the app this is"
+        onPress={() => router.push('/settings')}
+      />
+      <Text variant="caption" tone="muted" className="text-center">
+        Version {build.version} • {build.commit}
+      </Text>
 
       <Button label="Sign Out" variant="secondary" onPress={() => void signOut()} />
     </Screen>

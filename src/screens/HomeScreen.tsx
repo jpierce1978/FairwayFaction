@@ -1,19 +1,15 @@
-import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Button, Card, EmptyState, Screen, StatusPill, Text } from '@/components/ui';
+import { Button, Card, EmptyState, Screen, Text } from '@/components/ui';
 import { useHomeData } from '@/hooks/useHomeData';
-import { MOCK_ACTIVE_ROUND_ID } from '@/dev/mockData';
 
 /**
  * Home answers "What do I need to care about right now?" (UX_SPEC §11).
  * Layout and priority come from the HomeViewModel; this component holds no business logic.
- * Data is development mock data in Milestone 1.
  */
 export function HomeScreen() {
   const router = useRouter();
-  const [simulateActive, setSimulateActive] = useState(false);
-  const { viewModel: vm } = useHomeData({ withActiveRound: simulateActive });
+  const { viewModel: vm } = useHomeData();
 
   return (
     <Screen>
@@ -63,10 +59,10 @@ export function HomeScreen() {
       ) : (
         <Card>
           <EmptyState
-            title="No rounds yet."
-            message="Create a round or join a golf group to get started."
+            title={vm.recentRounds.length > 0 ? 'Ready for another round?' : 'No rounds yet.'}
+            message="Pick the course, players and games, then keep score."
             actionLabel="Start Round"
-            onAction={() => router.push('/play')}
+            onAction={() => router.push('/start-round')}
           />
         </Card>
       )}
@@ -99,10 +95,14 @@ export function HomeScreen() {
             RECENT
           </Text>
           {vm.recentRounds.map((r) => (
-            <Card key={r.roundId}>
-              <Text variant="label">
-                {new Date(r.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-              </Text>
+            <Pressable
+              key={r.roundId}
+              accessibilityRole="button"
+              accessibilityLabel={`Results, ${r.courseName}, ${shortDate(r.date)}${r.gross === null ? '' : `, ${r.gross}`}, ${r.summary}`}
+              onPress={() => router.push(`/round-results/${r.roundId}`)}
+              className="min-h-touch rounded-2xl border border-border bg-surface p-4 active:opacity-80"
+            >
+              <Text variant="label">{shortDate(r.date)}</Text>
               <Text>
                 {r.gross !== null ? `${r.gross} • ` : ''}
                 {r.courseName}
@@ -110,29 +110,14 @@ export function HomeScreen() {
               <Text variant="caption" tone="muted">
                 {r.summary}
               </Text>
-            </Card>
+            </Pressable>
           ))}
         </View>
       ) : null}
-
-      {__DEV__ ? (
-        <Card className="gap-2 bg-surface-muted">
-          <StatusPill label="Development data" tone="warning" />
-          <View className="min-h-touch flex-row items-center justify-between">
-            <Text variant="label">Simulate active round</Text>
-            <Switch
-              value={simulateActive}
-              onValueChange={setSimulateActive}
-              accessibilityLabel="Simulate active round"
-            />
-          </View>
-          <Button
-            variant="secondary"
-            label="Open active-round shell"
-            onPress={() => router.push(`/round/${MOCK_ACTIVE_ROUND_ID}/score`)}
-          />
-        </Card>
-      ) : null}
     </Screen>
   );
+}
+
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }

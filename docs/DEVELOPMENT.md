@@ -15,8 +15,11 @@ npx expo start               # then press i (iOS) or a (Android), or scan the QR
 ```
 
 With no `EXPO_PUBLIC_SUPABASE_*` values the app runs against an **in-memory mock auth service**: any valid email
-(+ 8-char password) creates an account for that session; sessions do not persist across launches. The Home screen shows
-**development mock data** and a dev panel (simulate an active round, open the round shell).
+(+ 8-char password) creates an account. The session is remembered until you sign out; then create the account again with the same email to
+get its rounds back. The groups on Home
+are still **development mock data**; rounds are real.
+
+Me > Settings shows the version, branch and commit that is running, read from git when `npx expo start` runs (D-78).
 
 `expo-sqlite` is part of Expo Go, so no development build is needed yet. Anything with new native code will need
 `npx expo run:ios|android` or an EAS development build. Web is not supported (see ARCHITECTURE §10).

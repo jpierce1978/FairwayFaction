@@ -4,3 +4,7 @@ import type { IsoTimestamp } from '@/types/common';
 export type Clock = () => IsoTimestamp;
 
 export const systemClock: Clock = () => new Date().toISOString();
+
+export function deviceTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+}

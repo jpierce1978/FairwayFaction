@@ -1,3 +1,3 @@
-import { ScoreShellScreen } from '@/screens/RoundShellScreens';
+import { ScoreScreen } from '@/screens/ScoreScreen';
 
-export default ScoreShellScreen;
+export default ScoreScreen;

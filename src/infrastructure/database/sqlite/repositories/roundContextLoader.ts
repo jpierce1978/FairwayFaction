@@ -1,9 +1,12 @@
 import type { SqlExecutor } from '../types';
+import { loadHoleAwards } from './awardRepository';
+import { toCourse, toHole, type CourseRow, type HoleRow } from './courseRepository';
 import { toScoreEvent } from './scoreRepository';
 import type { RoundContext } from '@/games/core/types';
-import type { Course, CourseTee, Hole, TeeHole } from '@/domains/courses/types';
+import type { CourseTee, TeeHole } from '@/domains/courses/types';
 import type { Round, RoundPlayer, RoundTeam, RoundTeamMember } from '@/domains/rounds/types';
 import type { GameInstance } from '@/domains/games/types';
+import type { FactionRole } from '@/domains/factions/types';
 import type { JsonObject } from '@/types/common';
 import {
   asId,
@@ -34,17 +37,17 @@ export async function loadRoundContext(
 ): Promise<RoundContext | null> {
   const roundRow = await db.get<Row>('SELECT * FROM rounds WHERE id = ?', [roundId]);
   if (!roundRow) return null;
-  const courseRow = await db.get<Row>('SELECT * FROM courses WHERE id = ?', [
+  const courseRow = await db.get<CourseRow>('SELECT * FROM courses WHERE id = ?', [
     s(roundRow.course_id),
   ]);
   if (!courseRow) return null;
 
-  const [holes, tees, teeHoles, players, teams, members, scores] = await Promise.all([
-    db.all<Row>('SELECT * FROM holes WHERE course_id = ? ORDER BY hole_number', [s(courseRow.id)]),
-    db.all<Row>('SELECT * FROM course_tees WHERE course_id = ?', [s(courseRow.id)]),
+  const [holes, tees, teeHoles, players, teams, members, scores, awards] = await Promise.all([
+    db.all<HoleRow>('SELECT * FROM holes WHERE course_id = ? ORDER BY hole_number', [courseRow.id]),
+    db.all<Row>('SELECT * FROM course_tees WHERE course_id = ?', [courseRow.id]),
     db.all<Row>(
       `SELECT th.* FROM tee_holes th JOIN course_tees t ON t.id = th.course_tee_id WHERE t.course_id = ?`,
-      [s(courseRow.id)],
+      [courseRow.id],
     ),
     db.all<Row>('SELECT * FROM round_players WHERE round_id = ? ORDER BY start_order, id', [
       roundId,
@@ -57,6 +60,7 @@ export async function loadRoundContext(
       [roundId],
     ),
     db.all<Row>('SELECT * FROM score_events WHERE round_id = ?', [roundId]),
+    loadHoleAwards(db, roundId),
   ]);
 
   const round: Round = {
@@ -78,23 +82,12 @@ export async function loadRoundContext(
     cloudVersion: n(roundRow.cloud_version),
   };
 
-  const course: Course = {
-    id: round.courseId,
-    name: s(courseRow.name),
-    location: sn(courseRow.location),
-    timezone: s(courseRow.timezone),
-    numberOfHoles: n(courseRow.number_of_holes) as 9 | 18,
-  };
+  const course = toCourse(courseRow);
 
   return {
     round,
     course,
-    holes: holes.map((h): Hole => ({
-      id: asId<'HoleId'>(s(h.id)) as HoleId,
-      courseId: course.id,
-      holeNumber: n(h.hole_number),
-      par: n(h.par),
-    })),
+    holes: holes.map(toHole),
     tees: tees.map((t): CourseTee => ({
       id: asId<'CourseTeeId'>(s(t.id)) as CourseTeeId,
       courseId: course.id,
@@ -140,6 +133,7 @@ export async function loadRoundContext(
       roundPlayerId: asId<'RoundPlayerId'>(s(m.round_player_id)) as RoundPlayerId,
     })),
     scores: scores.map((r) => toScoreEvent(r as unknown as Parameters<typeof toScoreEvent>[0])),
+    awards,
   };
 }
 
@@ -147,7 +141,8 @@ export async function loadGameInstances(
   db: SqlExecutor,
   roundId: RoundId,
 ): Promise<GameInstance[]> {
-  const rows = await db.all<Row>('SELECT * FROM game_instances WHERE round_id = ? ORDER BY id', [
+  // The order they were chosen in. Ids are random, so sorting by them would shuffle the games.
+  const rows = await db.all<Row>('SELECT * FROM game_instances WHERE round_id = ? ORDER BY rowid', [
     roundId,
   ]);
   return rows.map((r) => ({
@@ -159,4 +154,18 @@ export async function loadGameInstances(
     configuration: JSON.parse(s(r.configuration)) as JsonObject,
     status: s(r.status) as GameInstance['status'],
   }));
+}
+
+/** The user's role in a faction, or null when they are not an active member on this device. */
+export async function loadFactionRole(
+  db: SqlExecutor,
+  factionId: FactionId | null,
+  userId: UserId,
+): Promise<FactionRole | null> {
+  if (factionId === null) return null;
+  const row = await db.get<{ role: FactionRole }>(
+    `SELECT role FROM faction_members WHERE faction_id = ? AND user_id = ? AND status = 'ACTIVE'`,
+    [factionId, userId],
+  );
+  return row?.role ?? null;
 }
