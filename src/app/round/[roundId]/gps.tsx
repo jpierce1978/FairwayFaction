@@ -1,3 +1,3 @@
-import { GpsShellScreen } from '@/screens/RoundShellScreens';
+import { GpsScreen } from '@/screens/GpsScreen';
 
-export default GpsShellScreen;
+export default GpsScreen;

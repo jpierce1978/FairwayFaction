@@ -13,11 +13,11 @@ import {
   StatusPill,
   Text,
 } from '@/components/ui';
+import { HoleStep } from '@/components/round/HoleStep';
 import {
   otherScores,
   scoreName,
   type GameAwardEntry,
-  type HoleOption,
   type PlayerEntry,
   type ScoreEntryViewModel,
   type ScoringGroup,
@@ -278,36 +278,6 @@ function HoleHeader({
         </Grid>
       ) : null}
     </View>
-  );
-}
-
-function HoleStep({
-  direction,
-  to,
-  onPress,
-}: {
-  direction: 'back' | 'forward';
-  to: HoleOption;
-  onPress: () => void;
-}) {
-  const colors = useThemeColors();
-  const back = direction === 'back';
-  const icon = (
-    <Ionicons name={back ? 'chevron-back' : 'chevron-forward'} size={24} color={colors.primary} />
-  );
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Go ${direction} to hole ${to.holeNumber}`}
-      onPress={onPress}
-      className="min-h-touch min-w-touch flex-row items-center justify-center active:opacity-80"
-    >
-      {back ? icon : null}
-      <Text variant="heading" tone="primary">
-        {to.holeNumber}
-      </Text>
-      {back ? null : icon}
-    </Pressable>
   );
 }
 
