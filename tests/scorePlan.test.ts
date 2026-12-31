@@ -1,6 +1,7 @@
 import type { Scorer } from '@/domains/scoring/access';
 import { reverseChanges } from '@/domains/scoring/changes';
 import { scoringGroups } from '@/domains/scoring/entry';
+import { readback } from '@/domains/voice/readback';
 import { planScoreCommand } from '@/domains/voice/scorePlan';
 import type { RoundContext } from '@/games/core/types';
 import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
@@ -119,6 +120,17 @@ describe('planning and saving a spoken command', () => {
     });
     expect(await saved()).toEqual([['p-jp', 'h1', 5, 2]]);
     expect((await context()).awards).toEqual([]);
+  });
+
+  it('says the hole once, what is replaced, and what is unclear', async () => {
+    await save(plan('JP 5', await context()).changes);
+    const c = await context();
+    expect(readback(plan('JP 9 with 1 putt, Paul 4, on hole 1', c))).toBe(
+      'Hole 1. JP, 9, plus 5 to par, 1 putt, was 5. Paul, 4, Par. Tap Save to keep it.',
+    );
+    expect(readback(plan('Mike 4', c))).toBe(
+      'I don\'t know who "mike" is. Use a name from this round.',
+    );
   });
 
   it('refuses to score for someone else, in the preview and again when saving', async () => {

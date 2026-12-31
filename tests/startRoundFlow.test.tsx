@@ -35,6 +35,7 @@ jest.mock('@/utils/ids', () => ({ generateId: () => `new-${++mockNextId}` }));
 jest.mock('expo-network', () => ({
   useNetworkState: () => ({ isConnected: false, isInternetReachable: false }),
 }));
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn(async () => undefined) }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(async () => undefined) }));
 
 const Stub = () => <View />;

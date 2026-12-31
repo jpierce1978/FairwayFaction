@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { View } from 'react-native';
-import { renderRouter, fireEvent, waitFor } from 'expo-router/testing-library';
+import { Keyboard, View } from 'react-native';
+import * as Speech from 'expo-speech';
+import { act, renderRouter, fireEvent, waitFor } from 'expo-router/testing-library';
 import RoundLayout from '@/app/round/[roundId]/_layout';
 import ScoreRoute from '@/app/round/[roundId]/score';
 import GamesRoute from '@/app/round/[roundId]/games';
@@ -21,6 +22,7 @@ jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServic
 jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
 jest.mock('expo-network', () => ({ useNetworkState: () => mockNetwork }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(async () => undefined) }));
+jest.mock('expo-speech', () => ({ speak: jest.fn(), stop: jest.fn(async () => undefined) }));
 const mockAuth = { session: { user: { id: '00000000-0000-4000-8000-000000000001' } } };
 
 const Stub = () => <View />;
@@ -236,6 +238,35 @@ describe('Live Score screen', () => {
     expect(await view.findByText('Those changes were undone')).toBeTruthy();
     expect(await savedScores(db)).toEqual([]);
     expect(await picked()).toEqual([]);
+  });
+
+  it('reads the preview aloud, never saving by itself, and stops when the words change', async () => {
+    const speak = jest.mocked(Speech.speak).mockClear();
+    const stop = jest.mocked(Speech.stop);
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    const { view } = await open();
+    await view.findByText('Hole 1');
+    await tell(view, 'JP 4');
+    await press(view, 'Read It to Me');
+    expect(speak.mock.calls[0]![0]).toBe('Hole 1. JP, 4, Par. Tap Save to keep it.');
+    // The keyboard's microphone is off before Bogey talks.
+    expect(dismiss.mock.invocationCallOrder[0]).toBeLessThan(speak.mock.invocationCallOrder[0]!);
+    expect(await savedScores(db)).toEqual([]);
+
+    stop.mockClear();
+    const words = view.getByLabelText('What happened');
+    await fireEvent.changeText(words, 'JP 4');
+    expect(stop).not.toHaveBeenCalled();
+    await fireEvent.changeText(words, 'JP 5');
+    expect(stop).toHaveBeenCalled();
+
+    await press(view, 'Read It to Me');
+    await act(async () => speak.mock.calls[0]![1]!.onError!(new Error('late')));
+    expect(button(view, 'Stop Reading')).toBeTruthy(); // the first reading ending changes nothing
+    await act(async () => speak.mock.calls[1]![1]!.onError!(new Error('no voice')));
+    expect(view.getByText(/couldn't read it aloud/)).toBeTruthy();
+    await press(view, 'Save');
+    expect(await view.findByText('JP, Hole 1: 5 (Bogey)')).toBeTruthy();
   });
 
   it('will not save what it did not understand', async () => {

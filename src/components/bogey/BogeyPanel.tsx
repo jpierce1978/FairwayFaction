@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, Platform, ScrollView, TextInput, View } from 'react-native';
 import { Button, Card, Text } from '@/components/ui';
 import type { CommandPreview } from '@/domains/voice/preview';
+import { readback } from '@/domains/voice/readback';
 import { useThemeColors } from '@/hooks/useThemeColors';
+import { sayAloud, stopTalking } from '@/utils/speech';
 
 export interface BogeyPanelProps<P extends CommandPreview> {
   examples: readonly string[];
@@ -32,7 +34,31 @@ export function BogeyPanel<P extends CommandPreview>({
   const plan = useMemo(() => preview(text), [preview, text]);
   const heardSomething = text.trim().length > 0;
 
+  const [talking, setTalking] = useState<'no' | 'yes' | 'failed'>('no');
+  const [hasTalked, setHasTalked] = useState(false);
+  // Counts readings, so an old one ending cannot mark a newer one as finished.
+  const reading = useRef(0);
+
+  const hush = () => {
+    reading.current += 1;
+    setTalking('no');
+    stopTalking();
+  };
+  useEffect(() => stopTalking, []);
+
+  const readAloud = () => {
+    // Closing the keyboard ends dictation; otherwise the microphone would type Bogey's own words.
+    Keyboard.dismiss();
+    const mine = ++reading.current;
+    setHasTalked(true);
+    setTalking('yes');
+    sayAloud(readback(plan), (result) => {
+      if (mine === reading.current) setTalking(result === 'failed' ? 'failed' : 'no');
+    });
+  };
+
   const confirm = async () => {
+    if (talking === 'yes') hush();
     setSaving(true);
     setError(null);
     const outcome = await save(plan);
@@ -67,6 +93,8 @@ export function BogeyPanel<P extends CommandPreview>({
         placeholder="Tap the keyboard microphone and speak"
         placeholderTextColor={colors.contentMuted}
         onChangeText={(next) => {
+          // What is being read no longer matches. Dictation may also repeat the same words as it ends.
+          if (talking === 'yes' && next !== text) hush();
           setText(next);
           setError(null);
         }}
@@ -119,6 +147,22 @@ export function BogeyPanel<P extends CommandPreview>({
           loading={saving}
           onPress={() => void confirm()}
         />
+      ) : null}
+      {heardSomething ? (
+        <Button
+          label={talking === 'yes' ? 'Stop Reading' : 'Read It to Me'}
+          variant="secondary"
+          onPress={talking === 'yes' ? hush : readAloud}
+        />
+      ) : null}
+      {talking === 'failed' ? (
+        <Text tone="muted" accessibilityLiveRegion="polite">
+          This phone couldn&apos;t read it aloud. You can still check it above and save.
+        </Text>
+      ) : hasTalked && Platform.OS === 'ios' ? (
+        <Text variant="caption" tone="muted">
+          No sound? Check that silent mode is off and the volume is up.
+        </Text>
       ) : null}
       <Text variant="caption" tone="muted">
         {reassurance}

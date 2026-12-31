@@ -310,3 +310,8 @@ whose ball it was would corrupt them. One score per team arrives with a scramble
 **D-73 · Voice setup picks from people already on the phone.**
 It places, adds, removes and swaps the golfer and their guests. A new name is never created from speech, since a misheard name would become
 a second person in the statistics (D-49).
+
+**D-74 · Bogey reads the preview aloud only when asked, and never while the microphone is on.**
+`expo-speech` uses the phone's own voice, is free, and is part of Expo Go. "Read It to Me" closes the keyboard first, because dictation would
+otherwise type Bogey's own words. Reading stops when the words change. It never saves: Save is still a tap. If the phone has no voice or is
+in silent mode, the preview on screen is unaffected.
