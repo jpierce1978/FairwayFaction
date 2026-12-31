@@ -16,7 +16,7 @@ const mockServices = {
   rounds: { listInProgress: async () => [], listFinished: async () => [] },
 };
 jest.mock('@/providers/ServicesProvider', () => ({ useServices: () => mockServices }));
-const mockAuth = { session: { user: { id: 'u' } } };
+const mockAuth = { session: { user: { id: 'u' } }, profile: { displayName: 'Casey' } };
 jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));
 
 const MeStub = () => <View testID="me-stub" />;
@@ -49,7 +49,7 @@ describe('navigation shell', () => {
       expect(view.getByRole('button', { name: new RegExp(label) })).toBeTruthy();
     for (const label of ['Score', 'Games', 'GPS'])
       expect(view.queryByRole('button', { name: new RegExp(`^${label}`) })).toBeNull();
-    expect(view.getByText(/Good (morning|afternoon|evening), JP/)).toBeTruthy();
+    expect(view.getByText(/Good (morning|afternoon|evening), Casey/)).toBeTruthy();
   });
 
   it('switches between primary destinations', async () => {
@@ -61,21 +61,13 @@ describe('navigation shell', () => {
     expect(view.getByText('Saturday Golf')).toBeTruthy();
   });
 
-  it('Home shows the upcoming round, and View Round is one tap away', async () => {
-    const { view, nav } = await open('/');
-    expect(view.getByText('NEXT ROUND')).toBeTruthy();
-    expect(view.getByText('Surrey Hills')).toBeTruthy();
-    expect(view.getByRole('button', { name: 'View Round' })).toBeTruthy();
-  });
-
-  it('an active round takes precedence on Home and returns to Score', async () => {
-    const { view, nav } = await open('/');
-    await fireEvent(view.getByLabelText('Simulate active round'), 'valueChange', true);
-    expect(view.getByText('ROUND IN PROGRESS')).toBeTruthy();
-    expect(view.getByText('Hole 7')).toBeTruthy();
-    expect(view.queryByText('NEXT ROUND')).toBeNull();
-    await fireEvent.press(view.getByRole('button', { name: 'Return to Round' }));
-    expect(nav).toHavePathname('/round/00000000-0000-4000-8000-0000000000a1/score');
+  it('Home greets the golfer and offers Start Round, with nothing made up in the way', async () => {
+    const { view } = await open('/');
+    expect(view.getByText(/Good (morning|afternoon|evening), Casey/)).toBeTruthy();
+    expect(view.getByText('No rounds yet.')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'Start Round' })).toBeTruthy();
+    for (const madeUp of ['NEXT ROUND', 'Development data', 'Simulate active round'])
+      expect(view.queryByText(madeUp)).toBeNull();
   });
 
   it('inside a round, navigation is Score / Games / GPS / Round and the main tabs are gone', async () => {

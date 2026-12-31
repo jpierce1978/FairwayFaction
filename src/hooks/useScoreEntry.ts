@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useNetworkState } from 'expo-network';
-import { ensurePracticeRound, isPracticeRound } from '@/dev/practiceRound';
+import { updatePracticeRound, isPracticeRound } from '@/dev/practiceRound';
 import type { GameInstance } from '@/domains/games/types';
 import { awardsNeeded, buildGameStatus, type GameStatusLine } from '@/domains/games/status';
 import { canFinishRound } from '@/domains/rounds/finish';
@@ -155,7 +155,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     if (!userId) return;
     inOrder(async () => {
       try {
-        if (isPracticeRound(roundId)) await ensurePracticeRound(db, userId);
+        if (isPracticeRound(roundId)) await updatePracticeRound(db, userId);
         const context = await loadRoundContext(db, roundId);
         if (!context) {
           setLoad('notFound');
