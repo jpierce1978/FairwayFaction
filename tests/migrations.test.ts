@@ -45,6 +45,7 @@ describe('local SQLite migrations', () => {
       'round_team_members',
       'score_events',
       'hole_awards',
+      'course_points',
       'game_presets',
       'game_instances',
       'game_results',
@@ -87,7 +88,9 @@ describe('local SQLite migrations', () => {
     await db.exec(`INSERT INTO score_events
       (id, round_id, round_player_id, hole_id, gross_score, updated_at, updated_by, device_id)
       VALUES ('s1', 'r1', 'p-jp', 'h1', 4, 't', 'u', 'd')`);
-    expect((await runMigrations(db, MIGRATIONS)).applied).toEqual([2, 3]);
+    expect((await runMigrations(db, MIGRATIONS)).applied).toEqual(
+      MIGRATIONS.slice(1).map((m) => m.id),
+    );
     expect(await db.all('SELECT gross_score AS g FROM score_events')).toEqual([{ g: 4 }]);
     const add = (id: string) =>
       db.run(

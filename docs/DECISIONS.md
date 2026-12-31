@@ -348,6 +348,33 @@ their history if added back. Tapping a golfer there shows only that group's roun
 Only the group and its standings go, after a second tap. The rounds count for no group from then on, as the cloud's `ON DELETE SET NULL`
 does too.
 
+## GPS
+
+**D-90 · GPS never holds up scoring, and runs only while its tab is open.**
+The phone's permission question appears only after "Turn On GPS". Listening stops on leaving the tab or the app, to save the battery over a
+four-hour round. Nothing asks for background location. Score and GPS share one selected hole, whichever tab changed it.
+
+**D-91 · A distance says how good it is, or is not shown.**
+Up to 10 m of reported error counts as good, 10 to 25 m is shown as approximate, and anything worse, unknown or older than 15 seconds shows no
+number. A position dated up to 15 seconds ahead is a clock difference, not an old position. The limits come from reading, not from a course, and
+should be tuned there. `gps.ts` is the file from PR #5 unchanged; the stricter rules sit on top in `holeDistances.ts`.
+
+**D-92 · Green points come from open map data or from the golfer, never from a guess.**
+`mappedGreens.ts` has Surrey Hills and Moore, copied unchanged from PR #16. It is a derived database under ODbL 1.0, separate from the code's
+license, and the screen shows the attribution. The points have not been checked on the course, and the screen says that too. On any other
+course a golfer stands on the green and marks it, which needs no map, connection or paid service. A golfer's own mark beats the map. A
+missing front or back stays blank. A ready-made course is matched by its key in `catalog.ts`, any other by name; one typed in under another name is offered the map when the golfer is there.
+
+**D-93 · Marked points stay on the phone.**
+`course_points` belongs to the course's holes, so later rounds there have them. They are where a person stood, so they are not queued for sync;
+sharing them needs its own decision. Marking needs a good position (D-91).
+
+**D-94 · Distances are straight lines on flat ground.**
+No slope, wind or pin position. A point more than 3 km away shows no number, since the golfer is not at the course.
+
+**D-95 · Not done: hole map, distance to any spot, shot tracking.**
+There are no tee, fairway or hazard outlines yet, so nothing is drawn. Bunkers and water have a distance once marked.
+
 ## Simulated rounds
 
 **D-110 · A change that could not be sent waits forever; only a rejected one stops.**

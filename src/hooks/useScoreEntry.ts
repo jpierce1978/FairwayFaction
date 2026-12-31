@@ -44,6 +44,7 @@ import {
 } from '@/infrastructure/database/sqlite/repositories/roundChanges';
 import { loadPuttTracking, savePuttTracking } from '@/infrastructure/database/sqlite/puttTracking';
 import { useAuth } from '@/providers/AuthProvider';
+import { useSelectedHole } from '@/providers/RoundIdProvider';
 import { useServices } from '@/providers/ServicesProvider';
 import type { HoleId, RoundId, RoundPlayerId } from '@/types/ids';
 import { confirmHaptic } from '@/utils/haptics';
@@ -116,7 +117,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
   const [load, setLoad] = useState<'loading' | 'notFound' | 'error' | 'ready'>('loading');
   const [round, setRound] = useState<LoadedRound | null>(null);
   const [groupKey, setGroupKey] = useState<string | null>(null);
-  const [holeId, setHoleId] = useState<HoleId | null>(null);
+  const { holeId, selectHole } = useSelectedHole();
   const [undoSteps, setRoundActions] = useState<RoundAction[]>([]);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -158,7 +159,8 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
         if (!roundRef.current) {
           const group = defaultGroup(scoringGroups(context, scorer));
           setGroupKey(group?.key ?? null);
-          setHoleId(resumeHole(context, group?.players ?? []));
+          // The GPS tab may already have moved to a hole.
+          selectHole((chosen) => chosen ?? resumeHole(context, group?.players ?? []));
           setPuttTracking(await loadPuttTracking(db, userId));
         }
         commitRound({ context, instances, scorer });
@@ -168,7 +170,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
         if (!roundRef.current) setLoad('error');
       }
     });
-  }, [commitRound, db, inOrder, roundId, userId]);
+  }, [commitRound, db, inOrder, roundId, selectHole, userId]);
 
   // Other round tabs can change scores or games, so refresh whenever this one is shown.
   useFocusEffect(reload);
@@ -330,25 +332,31 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     });
   }, [commitUndo, inOrder, save]);
 
-  const selectGroup = useCallback((key: string) => {
-    const current = roundRef.current;
-    if (!current) return;
-    const group = scoringGroups(current.context, current.scorer).find((g) => g.key === key);
-    if (!group) return;
-    setGroupKey(key);
-    setHoleId(resumeHole(current.context, group.players));
-  }, []);
+  const selectGroup = useCallback(
+    (key: string) => {
+      const current = roundRef.current;
+      if (!current) return;
+      const group = scoringGroups(current.context, current.scorer).find((g) => g.key === key);
+      if (!group) return;
+      setGroupKey(key);
+      selectHole(resumeHole(current.context, group.players));
+    },
+    [selectHole],
+  );
 
-  const openPlayerHole = useCallback((playerId: RoundPlayerId, atHole: HoleId) => {
-    const current = roundRef.current;
-    if (!current) return;
-    const group = scoringGroups(current.context, current.scorer).find((g) =>
-      g.players.some((p) => p.id === playerId),
-    );
-    if (!group || !current.context.holes.some((h) => h.id === atHole)) return;
-    setGroupKey(group.key);
-    setHoleId(atHole);
-  }, []);
+  const openPlayerHole = useCallback(
+    (playerId: RoundPlayerId, atHole: HoleId) => {
+      const current = roundRef.current;
+      if (!current) return;
+      const group = scoringGroups(current.context, current.scorer).find((g) =>
+        g.players.some((p) => p.id === playerId),
+      );
+      if (!group || !current.context.holes.some((h) => h.id === atHole)) return;
+      setGroupKey(group.key);
+      selectHole(atHole);
+    },
+    [selectHole],
+  );
 
   const retry = useCallback(() => {
     setLoad('loading');
@@ -404,7 +412,7 @@ export function useScoreEntry(roundId: RoundId): ScoreEntryState {
     previewCommand: (text) => planScoreCommand(text, planInput),
     saveCommand,
     undo,
-    goToHole: setHoleId,
+    goToHole: selectHole,
     setPar,
     selectGroup,
     openPlayerHole,

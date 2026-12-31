@@ -13,6 +13,7 @@ import {
 import { MIGRATIONS, runMigrations } from '@/infrastructure/database/sqlite';
 import type { SqlDatabase } from '@/infrastructure/database/sqlite/types';
 import { AwardRepository } from '@/infrastructure/database/sqlite/repositories/awardRepository';
+import { CoursePointRepository } from '@/infrastructure/database/sqlite/repositories/coursePointRepository';
 import { CourseRepository } from '@/infrastructure/database/sqlite/repositories/courseRepository';
 import { FactionRepository } from '@/infrastructure/database/sqlite/repositories/factionRepository';
 import { ProfileRepository } from '@/infrastructure/database/sqlite/repositories/profileRepository';
@@ -24,6 +25,8 @@ import {
   freeEntitlementService,
   type EntitlementService,
 } from '@/infrastructure/entitlements/entitlements';
+import { expoLocationService } from '@/infrastructure/location/expoLocationService';
+import type { LocationService } from '@/infrastructure/location/locationService';
 import { MutationQueue } from '@/infrastructure/sync/mutationQueue';
 import { SyncService } from '@/infrastructure/sync/syncService';
 import { unconfiguredTransport } from '@/infrastructure/sync/offlineTransport';
@@ -43,6 +46,8 @@ export interface AppServices {
   profiles: ProfileRepository;
   courses: CourseRepository;
   factions: FactionRepository;
+  coursePoints: CoursePointRepository;
+  location: LocationService;
   rounds: RoundRepository;
   scores: ScoreRepository;
   awards: AwardRepository;
@@ -90,6 +95,8 @@ export async function createAppServices(): Promise<AppServices> {
     profiles: new ProfileRepository(db, mutationQueue),
     courses: new CourseRepository(db, mutationQueue, generateId),
     factions: new FactionRepository(db, mutationQueue, generateId),
+    coursePoints: new CoursePointRepository(db, generateId),
+    location: expoLocationService,
     rounds: new RoundRepository(db, mutationQueue, registry, generateId),
     scores: new ScoreRepository(db, mutationQueue, deviceId, generateId),
     awards: new AwardRepository(db, mutationQueue, deviceId, generateId),

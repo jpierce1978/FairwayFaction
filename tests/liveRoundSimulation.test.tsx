@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { NewRound } from '@/domains/rounds/setup';
 import type { AwardKey } from '@/domains/scoring/awards';
 import { useScoreEntry, type ScoreEntryReady } from '@/hooks/useScoreEntry';
+import { RoundIdProvider } from '@/providers/RoundIdProvider';
 import { USER } from './helpers/fixtures';
 import { PARS } from './helpers/scoring';
 import {
@@ -54,7 +55,11 @@ async function saved(phone: Phone): Promise<Paper> {
 }
 
 const openScorecard = async (round: NewRound) => {
-  const view = await renderHook(() => useScoreEntry(round.context.round.id));
+  const view = await renderHook(() => useScoreEntry(round.context.round.id), {
+    wrapper: ({ children }) => (
+      <RoundIdProvider roundId={round.context.round.id}>{children}</RoundIdProvider>
+    ),
+  });
   await waitFor(() => expect(view.result.current.status).toBe('ready'));
   return { view, now: () => view.result.current as ScoreEntryReady };
 };
