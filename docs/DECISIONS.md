@@ -109,3 +109,19 @@ The workspace was not a repo and Milestone 1 did not request one. `.gitignore` i
 The App Store's Expo Go runs only the current SDK, so staying on 57 blocked free testing on an iPhone. Versions come from Expo's
 SDK 58 list. `@react-native/jest-preset` is now a direct dev dependency because `jest-expo` 58 requires it as a peer. Expect the
 same step for each new SDK while testing relies on Expo Go; SDK 59 is due in early January 2027.
+
+## Milestone 2B
+
+**D-23 · Totals games name a winner only when everyone has finished; missing scores are never zero.**
+Applies to `stroke-play`, `modified-stableford` and `best-ball`. Before that, standings and the summary show who leads, ranked by
+score to par (or points) over the holes each entrant has finished. A team hole is finished when every active member has a score,
+because a missing score could still be one of the lowest. A lone player or team gets a scorecard but no win. Withdrawn individuals are
+not ranked; a withdrawn team member's entered scores still count on the holes they finished, and the team stops waiting for them.
+
+**D-24 · Settings are explicit, gross only, and unknown settings are rejected.**
+Every setting is stored on the game instance, so a saved round keeps its own rules. Asking for net makes the game `INVALID` instead of
+quietly scoring gross. Front, back and overall are separate wins. The optional tiebreak is last 6, then 3, then 1 holes of the
+segment by hole number, dropping beaten entrants at each step; if still level, the tie is reported (D-10).
+Best Ball can add its counted balls (`COMBINED`) or play each ball as its own competition (`SEPARATE`). `SEPARATE` is the
+Saturday format: Front #1 is each team's lowest ball on every hole and Front #2 its second lowest, won independently, and the same on
+the back (confirmed in Bogey's comment on PR #6). It works by position, so teams of 3, 4 and 5 can play each other.

@@ -73,13 +73,11 @@ describe('GameRegistry', () => {
     expect(() => new GameRegistry().register(fakeModule('x', 0))).toThrow(GameRegistryError);
     expect(() => new GameRegistry().register(fakeModule('x', 1.5))).toThrow(GameRegistryError);
   });
-  it('production registry is empty in Milestone 1; the sample exists only in the development registry', () => {
-    expect(createProductionRegistry().list()).toEqual([]);
-    expect(
-      createDevelopmentRegistry()
-        .list()
-        .map((m) => m.key),
-    ).toEqual([LOW_TOTAL_KEY]);
+  it('production registry has the real games; the sample exists only in the development registry', () => {
+    const keys = (registry: GameRegistry) => registry.list().map((m) => m.key);
+    const production = ['stroke-play', 'modified-stableford', 'best-ball'];
+    expect(keys(createProductionRegistry())).toEqual(production);
+    expect(keys(createDevelopmentRegistry())).toEqual([...production, LOW_TOTAL_KEY]);
   });
 });
 

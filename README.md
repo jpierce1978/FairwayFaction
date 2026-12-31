@@ -4,7 +4,8 @@ _Golf with your crew. Without the chaos._ A mobile app (Expo / React Native / Ty
 persistent groups ("Factions"), recurring rounds, fast offline-first score entry, pluggable games, and settlement.
 
 **Status: Milestone 1 (foundation).** Navigation shell, auth foundation, local SQLite + migrations, Supabase schema + RLS,
-domain models, permissions, game-module architecture (with one sample module), sync queue, and tests. Production games, score entry UI,
+domain models, permissions, game-module architecture, sync queue, and tests. Scoring engines exist for Stroke Play, Modified Stableford
+and Team Best Ball (gross only), but no screen uses them yet. More games, score entry UI,
 GPS, payments and cloud sync are later milestones.
 
 ```bash
