@@ -1,3 +1,4 @@
+/* global __dirname */
 const { execFileSync } = require('node:child_process');
 
 /** Null without git or outside a clone, so the app always starts. */
