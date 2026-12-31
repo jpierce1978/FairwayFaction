@@ -23,9 +23,10 @@ module.exports = ({ config }) => ({
   extra: {
     ...config.extra,
     build: {
-      commit: git('rev-parse', '--short=7', 'HEAD'),
+      // A build made from a copy of the code, without its git history, passes these in.
+      commit: process.env.BUILD_COMMIT || git('rev-parse', '--short=7', 'HEAD'),
       // Null when a commit is checked out directly.
-      branch: git('symbolic-ref', '--short', '-q', 'HEAD'),
+      branch: process.env.BUILD_BRANCH || git('symbolic-ref', '--short', '-q', 'HEAD'),
     },
   },
 });
